@@ -50,7 +50,7 @@ async function openBuck(page: Page) {
     .getByRole("button")
     .filter({
       has: page.getByRole("heading", {
-        name: "Buck Diode Rectified Unidirectional",
+        name: "Buck 单向二极管整流",
         exact: true,
       }),
     })
@@ -85,18 +85,18 @@ test("submit, poll, render real Buck fixture, navigate tabs and download", async
   );
   await openBuck(page);
   await expect(
-    page.getByRole("spinbutton", { name: "Vin min V", exact: true }),
+    page.getByRole("spinbutton", { name: "最小输入电压 Vin V", exact: true }),
   ).toHaveValue("36");
-  await expect(page.getByRole("combobox", { name: "Main switch category" }))
+  await expect(page.getByRole("combobox", { name: "主开关类别" }))
     .toHaveValue("Any active switch");
-  await page.getByRole("combobox", { name: "Main switch category" })
+  await page.getByRole("combobox", { name: "主开关类别" })
     .selectOption("Discrete SiC MOSFET");
-  await page.getByRole("combobox", { name: "Rectifier diode category" })
+  await page.getByRole("combobox", { name: "整流二极管类别" })
     .selectOption("Discrete SiC SBD");
-  await page.getByRole("combobox", { name: "Semiconductor manufacturer" })
+  await page.getByRole("combobox", { name: "半导体制造商" })
     .selectOption("Wolfspeed");
-  await page.getByRole("spinbutton", { name: "Ambient temperature °C" }).fill("40");
-  await page.getByRole("spinbutton", { name: "Target junction temperature °C" }).fill("125");
+  await page.getByRole("spinbutton", { name: "环境温度 °C" }).fill("40");
+  await page.getByRole("spinbutton", { name: "目标结温 °C" }).fill("125");
   await review(page);
   await expect(page.getByText("36 V", { exact: true })).toBeVisible();
   await expect(page.getByText("48 V", { exact: true })).toBeVisible();
@@ -136,11 +136,11 @@ test("submit, poll, render real Buck fixture, navigate tabs and download", async
     path: info.outputPath("buck-results.png"),
     fullPage: true,
   });
-  await page.getByRole("tab", { name: "Waveforms", exact: true }).click();
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "此阶段尚未提供数据" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Files", exact: true }).click();
+  await page.getByRole("tab", { name: "报告下载", exact: true }).click();
   await expect(page.getByText(`SHA-256: ${file.sha256}`)).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载", exact: true }).click();
@@ -187,7 +187,7 @@ test("renders and submits a non-Buck topology with numeric, text and choice fiel
 
   await page.goto("/");
   await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-AC", exact: true }) }).click();
-  await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "Single-Phase Full-Bridge Inverter", exact: true }) }).click();
+  await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "单相全桥逆变器", exact: true }) }).click();
   await page.getByLabel("Conduction mode").selectOption("TCM");
   await page.getByRole("spinbutton", { name: "DC bus nominal V", exact: true }).fill("420");
   await page.getByLabel("Design note").fill("browser-value");
@@ -212,7 +212,7 @@ test("unified task shows blocked reason without plotting stale efficiency", asyn
   } }));
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("已完成");
-  await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
+  await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("heading", { name: "此阶段被阻塞" })).toBeVisible();
   await expect(page.getByText("缺少已选磁件")).toBeVisible();
   await expect(page.getByRole("img", { name: "效率与负载曲线" })).toHaveCount(0);
@@ -262,7 +262,7 @@ test("refreshes an operating point through the fixed-hardware waveform action", 
     action: "waveforms",
     operating_point: { vin_v: 42, load_ratio: 0.5 },
   });
-  await page.getByRole("tab", { name: "Waveforms", exact: true }).click();
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
   await expect(page.getByRole("cell", { name: "input_voltage", exact: true }).locator("..")).toContainText("42");
 });
 
@@ -303,9 +303,9 @@ test("runs an independent fixed-hardware efficiency action", async ({ page }) =>
   await expect(page.getByRole("button", { name: "重新运行磁件设计" })).toBeVisible();
   await page.getByRole("button", { name: "刷新固定硬件效率扫描" }).click();
 
-  await expect(page.getByText("efficiency_sweep 已完成，结果视图已更新。", { exact: true })).toBeVisible();
+  await expect(page.getByText("效率 已完成，结果视图已更新。", { exact: true })).toBeVisible();
   expect(submitted).toEqual({ job_id: id, action: "efficiency_sweep" });
-  await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
+  await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("img", { name: "效率与负载曲线" })).toBeVisible();
 });
 
@@ -347,16 +347,16 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   } }));
 
   await page.goto("/");
-  await page.getByRole("tab", { name: "Waveforms", exact: true }).click();
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
   await expect(page.getByRole("img", { name: "多通道工作点波形" })).toBeVisible();
-  await page.getByRole("tab", { name: "Capacitor PF", exact: true }).click();
+  await page.getByRole("tab", { name: "电容 Pareto", exact: true }).click();
   await expect(page.getByRole("img", { name: "输入电容 Pareto · 体积/损耗" })).toBeVisible();
   await expect(page.getByRole("img", { name: "输出电容 Pareto · 体积/损耗" })).toBeVisible();
-  await page.getByRole("tab", { name: "Inductor PF", exact: true }).click();
+  await page.getByRole("tab", { name: "磁件 Pareto", exact: true }).click();
   await expect(page.getByRole("img", { name: "磁件候选比较 · 体积/损耗" })).toBeVisible();
-  await page.getByRole("tab", { name: "Inductor", exact: true }).click();
+  await page.getByRole("tab", { name: "电感综合", exact: true }).click();
   await expect(page.getByRole("img", { name: "磁件 2D/3D 几何比较" })).toBeVisible();
-  await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
+  await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("img", { name: "损耗分解 · 固定硬件负载扫描" })).toBeVisible();
   await expect(page.getByRole("img", { name: "功率因数扫描 · 效率" })).toBeVisible();
 });
@@ -456,10 +456,10 @@ test("waveform and efficiency files belong to unified task and fit mobile", asyn
   await page.route(`**${path}/artifacts/waveform-png`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=", "base64") }));
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("已完成");
-  await page.getByRole("tab", { name: "Waveforms", exact: true }).click();
-  await expect(page.getByRole("img", { name: "Waveforms · 当前任务计算曲线" })).toHaveAttribute("src", /^blob:/);
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
+  await expect(page.getByRole("img", { name: "波形 · 当前任务计算曲线" })).toHaveAttribute("src", /^blob:/);
   await expect(page.getByText("当前报告提供波形统计值，未包含时域采样序列。")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Files", exact: true }).click();
+  await page.getByRole("tab", { name: "报告下载", exact: true }).click();
   await expect(page.getByText("waveform.png", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("files-mobile.png"), fullPage: true });
@@ -475,7 +475,7 @@ test("invalid voltage range stays local and does not submit", async ({
   });
   await openBuck(page);
   await page
-    .getByRole("spinbutton", { name: "Vin min V", exact: true })
+    .getByRole("spinbutton", { name: "最小输入电压 Vin V", exact: true })
     .fill("80");
   await page
     .getByRole("button", { name: "检查并确认设计", exact: true })
@@ -493,7 +493,7 @@ test("Buck output voltage relationship matches the API contract", async ({ page 
     return route.fulfill({ json: job() });
   });
   await openBuck(page);
-  await page.getByRole("spinbutton", { name: "Vout V", exact: true }).fill("36");
+  await page.getByRole("spinbutton", { name: "输出电压 Vout V", exact: true }).fill("36");
   await page.getByRole("button", { name: "检查并确认设计", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Vout 小于 Vin min");
   expect(submissions).toBe(0);
@@ -577,28 +577,64 @@ test("login stores only the bearer session and logout clears prior user workspac
   await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("pe-claw-session-v1"))).toBeNull();
 });
+for (const language of ["zh-CN", "en"]) {
+  test(`registration accepts eight characters and blocks seven in ${language}`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("语言 / Language", { exact: true }).selectOption(language);
+    const english = language === "en";
+    await page.getByRole("button", { name: english ? "Create an account" : "创建新账户", exact: true }).click();
+    await expect(page.getByText(english
+      ? "Usernames start with a lowercase letter; passwords need at least 8 characters."
+      : "用户名使用小写字母开头；密码至少 8 个字符。", { exact: true })).toBeVisible();
+    let requests = 0;
+    await page.route("**/api/v1/auth/register", async route => {
+      requests++;
+      expect(route.request().postDataJSON()).toEqual({ username: "new-student", password: "test1234" });
+      await route.fulfill({ status: 201, json: { access_token: "registered-token", user: { user_id: "new-user", username: "new-student", role: "user" } } });
+    });
+    await page.route("**/api/v1/topologies", route => route.fulfill({ json: catalog }));
+    await page.getByLabel(english ? "Username" : "用户名", { exact: true }).fill("new-student");
+    const password = page.getByLabel(english ? "Password" : "密码", { exact: true });
+    const confirmation = page.getByLabel(english ? "Confirm password" : "确认密码", { exact: true });
+    const submit = page.getByRole("button", { name: english ? "Register and sign in" : "注册并登录", exact: true });
+    await password.fill("test123");
+    await confirmation.fill("test123");
+    await submit.click();
+    expect(await password.evaluate((input: HTMLInputElement) => input.validity.tooShort)).toBe(true);
+    expect(requests).toBe(0);
+    await password.fill("test1234");
+    await submit.click();
+    expect(await confirmation.evaluate((input: HTMLInputElement) => input.validity.tooShort)).toBe(true);
+    expect(requests).toBe(0);
+    await confirmation.fill("test1234");
+    await submit.click();
+    await expect(page.getByRole("banner")).toContainText("new-student");
+    expect(requests).toBe(1);
+  });
+}
+
 test("registers a user and changes the password with session revocation", async ({ page }) => {
   await page.route("**/api/v1/topologies", route => route.fulfill({ json: catalog }));
   await page.route("**/api/v1/auth/register", async route => {
-    expect(route.request().postDataJSON()).toEqual({ username: "new-student", password: "valid-password-123" });
+    expect(route.request().postDataJSON()).toEqual({ username: "new-student", password: "test1234" });
     await route.fulfill({ status: 201, json: { schema_version: "1.0", access_token: "registered-token", token_type: "bearer", expires_at: "2026-12-01T00:00:00Z", user: { user_id: "new-user", username: "new-student", role: "user" } } });
   });
   await page.route("**/api/v1/auth/change-password", async route => {
     expect(route.request().headers().authorization).toBe("Bearer registered-token");
-    expect(route.request().postDataJSON()).toEqual({ current_password: "valid-password-123", new_password: "updated-password-456" });
+    expect(route.request().postDataJSON()).toEqual({ current_password: "test1234", new_password: "next1234" });
     await route.fulfill({ status: 204 });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "创建新账户", exact: true }).click();
   await page.getByLabel("用户名").fill("new-student");
-  await page.getByLabel("密码", { exact: true }).fill("valid-password-123");
-  await page.getByLabel("确认密码", { exact: true }).fill("valid-password-123");
+  await page.getByLabel("密码", { exact: true }).fill("test1234");
+  await page.getByLabel("确认密码", { exact: true }).fill("test1234");
   await page.getByRole("button", { name: "注册并登录", exact: true }).click();
   await expect(page.getByRole("banner")).toContainText("new-student");
   await page.getByRole("button", { name: "账户", exact: true }).click();
-  await page.getByLabel("当前密码").fill("valid-password-123");
-  await page.getByLabel("新密码", { exact: true }).fill("updated-password-456");
-  await page.getByLabel("确认新密码", { exact: true }).fill("updated-password-456");
+  await page.getByLabel("当前密码").fill("test1234");
+  await page.getByLabel("新密码", { exact: true }).fill("next1234");
+  await page.getByLabel("确认新密码", { exact: true }).fill("next1234");
   await page.getByRole("button", { name: "修改密码", exact: true }).click();
   await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("pe-claw-session-v1"))).toBeNull();
@@ -631,12 +667,14 @@ test("admin manages users and reviews audit events", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "管理", exact: true }).click();
   await expect(page.getByRole("heading", { name: "用户与审计管理" })).toBeVisible();
-  await expect(page.getByText("admin.user.create", { exact: true })).toBeVisible();
+  await expect(page.getByText("创建用户账户", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "student 禁用", exact: true }).click();
   await expect.poll(() => updateBody).toEqual({ active: false });
-  await page.getByLabel("student 新密码").fill("replacement-password");
+  await page.getByLabel("student 新密码").fill("next123");
+  await expect(page.getByRole("button", { name: "student 重置密码", exact: true })).toBeDisabled();
+  await page.getByLabel("student 新密码").fill("next1234");
   await page.getByRole("button", { name: "student 重置密码", exact: true }).click();
-  await expect.poll(() => resetBody).toEqual({ new_password: "replacement-password" });
+  await expect.poll(() => resetBody).toEqual({ new_password: "next1234" });
 });
 test("queue errors preserve inputs and keep submit available", async ({
   page,
@@ -650,7 +688,7 @@ test("queue errors preserve inputs and keep submit available", async ({
   );
   await openBuck(page);
   await page
-    .getByRole("spinbutton", { name: "Pout W", exact: true })
+    .getByRole("spinbutton", { name: "输出功率 Pout W", exact: true })
     .fill("200");
   await reviewAndConfirm(page);
   await expect(page.getByRole("alert")).toContainText(
@@ -658,7 +696,7 @@ test("queue errors preserve inputs and keep submit available", async ({
   );
   await page.getByRole("button", { name: "返回修改", exact: true }).click();
   await expect(
-    page.getByRole("spinbutton", { name: "Pout W", exact: true }),
+    page.getByRole("spinbutton", { name: "输出功率 Pout W", exact: true }),
   ).toHaveValue("200");
 });
 test("mobile layout, draft persistence and unavailable topology", async ({
@@ -668,15 +706,15 @@ test("mobile layout, draft persistence and unavailable topology", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await openBuck(page);
   await page
-    .getByRole("spinbutton", { name: "Pout W", exact: true })
+    .getByRole("spinbutton", { name: "输出功率 Pout W", exact: true })
     .fill("240");
-  await page.getByRole("button", { name: "Topologies", exact: true }).click();
+  await page.getByRole("button", { name: "拓扑列表", exact: true }).click();
   await expect(
     page
       .getByRole("button")
       .filter({
         has: page.getByRole("heading", {
-          name: "Boost Diode Rectified Unidirectional",
+          name: "Boost 单向二极管整流",
           exact: true,
         }),
       }),
@@ -685,13 +723,13 @@ test("mobile layout, draft persistence and unavailable topology", async ({
     .getByRole("button")
     .filter({
       has: page.getByRole("heading", {
-        name: "Buck Diode Rectified Unidirectional",
+        name: "Buck 单向二极管整流",
         exact: true,
       }),
     })
     .click();
   await expect(
-    page.getByRole("spinbutton", { name: "Pout W", exact: true }),
+    page.getByRole("spinbutton", { name: "输出功率 Pout W", exact: true }),
   ).toHaveValue("240");
   await review(page);
   expect(
@@ -770,3 +808,222 @@ test("confirmation submit lock prevents duplicate clicks", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("计算中");
   expect(submissions).toBe(1);
 });
+
+for (const failure of ["connection", "502", "504"]) {
+  test(`design submission recovers from transient ${failure} with the same payload`, async ({ page }) => {
+    await setup(page);
+    const bodies: string[] = [];
+    let releaseRetry!: () => void;
+    const retryResponse = new Promise<void>(resolve => { releaseRetry = resolve; });
+    await page.route("**/api/v1/design-jobs", async route => {
+      bodies.push(route.request().postData()!);
+      if (bodies.length === 1) {
+        if (failure === "connection") await route.abort("connectionreset");
+        else await route.fulfill({ status: Number(failure), body: "Gateway unavailable" });
+        return;
+      }
+      await retryResponse;
+      await route.fulfill({ status: 202, json: job() });
+    });
+    await page.route(`**${path}`, route => route.fulfill({ json: job("running") }));
+    await openBuck(page);
+    await reviewAndConfirm(page);
+    await expect.poll(() => bodies.length).toBe(2);
+    await expect(page.getByRole("button", { name: "正在提交…", exact: true })).toBeDisabled();
+    expect(bodies[1]).toBe(bodies[0]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    releaseRetry();
+    await expect(page.getByRole("status")).toHaveText("计算中");
+    expect(bodies).toHaveLength(2);
+  });
+}
+
+test("design submission waits for a service response beyond the old 15 second deadline", async ({ page }) => {
+  test.setTimeout(35000);
+  await setup(page);
+  let submissions = 0;
+  await page.route("**/api/v1/design-jobs", async route => {
+    submissions++;
+    await new Promise(resolve => setTimeout(resolve, 16000));
+    await route.fulfill({ status: 202, json: job() });
+  });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("running") }));
+  await openBuck(page);
+  await reviewAndConfirm(page);
+  await expect(page.getByRole("status")).toHaveText("计算中", { timeout: 22000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(submissions).toBe(1);
+});
+
+test("persistent submission failure stops after one retry and preserves confirmation for manual recovery", async ({ page }) => {
+  await setup(page);
+  let submissions = 0;
+  let online = false;
+  await page.route("**/api/v1/design-jobs", async route => {
+    submissions++;
+    if (!online) await route.abort("connectionreset");
+    else await route.fulfill({ status: 202, json: job() });
+  });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("running") }));
+  await openBuck(page);
+  await reviewAndConfirm(page);
+  await expect(page.getByRole("alert")).toContainText("无法连接设计服务");
+  expect(submissions).toBe(2);
+  await expect(page.getByRole("heading", { name: "确认完整设计", exact: true })).toBeVisible();
+  online = true;
+  await page.getByRole("button", { name: "确认并运行完整设计", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("计算中");
+  expect(submissions).toBe(3);
+});
+
+test("language switch localizes sign-in errors and remembers the preference after reload", async ({ page }) => {
+  await page.route("**/api/v1/auth/login", route => route.fulfill({ status: 401, json: { detail: "Invalid username or password" } }));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
+  await page.getByLabel("用户名").fill("student");
+  await page.getByLabel("密码", { exact: true }).fill("incorrect-password");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("用户名或密码错误。");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("heading", { name: "Sign in to the design workspace" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("Invalid username or password");
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue("student");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page).toHaveTitle("PE-Claw · Converter Design");
+  await page.reload();
+  await expect(page.getByLabel("语言 / Language", { exact: true })).toHaveValue("en");
+  await page.getByRole("button", { name: "Create an account", exact: true }).click();
+  await expect(page.getByLabel("Confirm password", { exact: true })).toBeVisible();
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("zh-CN");
+  await expect(page.getByRole("heading", { name: "注册设计账户" })).toBeVisible();
+});
+
+test("switching a draft, confirmation, running job and results preserves engineering values", async ({ page }) => {
+  await setup(page);
+  let submissions = 0;
+  let submitted: unknown;
+  let complete = false;
+  await page.route("**/api/v1/design-jobs", async route => {
+    submissions++;
+    submitted = route.request().postDataJSON();
+    await route.fulfill({ status: 202, json: job("running") });
+  });
+  await page.route(`**${path}`, route => route.fulfill({ json: job(complete ? "succeeded" : "running") }));
+  await openBuck(page);
+  await page.getByRole("spinbutton", { name: "最小输入电压 Vin V", exact: true }).fill("80");
+  await page.getByRole("button", { name: "检查并确认设计", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Vin max 必须大于或等于 Vin min。");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("alert")).toHaveText("Vin max must be greater than or equal to Vin min.");
+  await expect(page.getByRole("spinbutton", { name: "Vin min V", exact: true })).toHaveValue("80");
+  await page.getByRole("spinbutton", { name: "Vin min V", exact: true }).fill("40");
+  await page.getByRole("combobox", { name: "Main switch category", exact: true }).selectOption("Discrete SiC MOSFET");
+  await page.getByRole("button", { name: "Review design", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Confirm complete design" })).toBeVisible();
+  await expect(page.getByText("Discrete SiC MOSFET", { exact: true })).toBeVisible();
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("zh-CN");
+  await expect(page.getByRole("heading", { name: "确认完整设计" })).toBeVisible();
+  await expect(page.getByText("分立 SiC MOSFET", { exact: true })).toBeVisible();
+  await expect(page.getByText("40 V", { exact: true })).toBeVisible();
+  expect(submissions).toBe(0);
+  await page.getByRole("button", { name: "确认并运行完整设计", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("计算中");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("status")).toHaveText("Running");
+  await expect(page.getByRole("combobox", { name: "Main switch category", exact: true })).toHaveValue("Discrete SiC MOSFET");
+  expect(submitted).toMatchObject({ request: { raw_input: { vin_min: 40, main_switch_category: "Discrete SiC MOSFET" } } });
+  complete = true;
+  await expect(page.getByRole("heading", { name: "Fixed-hardware operating point", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Summary", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "candidate.output_current", exact: true }).locator("..")).toContainText(String(result.summary.candidate.output_current.value));
+  await page.getByRole("tab", { name: "Waveforms", exact: true }).click();
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("zh-CN");
+  await expect(page.getByRole("tab", { name: "波形", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "此阶段尚未提供数据" })).toBeVisible();
+  await page.getByRole("tab", { name: "报告下载", exact: true }).click();
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("tab", { name: "Files", exact: true })).toHaveAttribute("aria-selected", "true");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  expect(JSON.parse(await readFile((await (await download).path())!, "utf8"))).toEqual(result);
+  expect(submissions).toBe(1);
+});
+
+test("admin, account and history screens switch without resetting filters or forms", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/v1/auth/session", route => route.fulfill({ json: {
+    expires_at: "2026-12-01T00:00:00Z", user: { user_id: "test-user", username: "admin", role: "admin" },
+  } }));
+  await page.route("**/api/v1/admin/users", route => route.fulfill({ json: [{ user_id: "user-2", username: "student", role: "user", active: false, created_at: "2026-09-01T00:00:00Z" }] }));
+  await page.route("**/api/v1/admin/audit-events?*", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/design-jobs?*", route => route.fulfill({ json: [job("succeeded")] }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "管理", exact: true }).click();
+  await page.getByLabel("新用户名", { exact: true }).fill("new-student");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("heading", { name: "User and audit management" })).toBeVisible();
+  await expect(page.getByLabel("New username", { exact: true })).toHaveValue("new-student");
+  await expect(page.getByRole("cell", { name: "Disabled", exact: true })).toBeVisible();
+  await expect(page.getByLabel("student role", { exact: true })).toHaveValue("user");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByLabel("Current password", { exact: true }).fill("existing-password");
+  await page.getByLabel("New password", { exact: true }).fill("new-password-123");
+  await page.getByLabel("Confirm new password", { exact: true }).fill("different-password");
+  await page.getByRole("button", { name: "Change password", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("The new passwords do not match.");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("zh-CN");
+  await expect(page.getByRole("alert")).toHaveText("两次输入的新密码不一致。");
+  await expect(page.getByLabel("当前密码", { exact: true })).toHaveValue("existing-password");
+  await page.getByRole("button", { name: "我的任务", exact: true }).click();
+  await page.getByRole("combobox", { name: "任务状态", exact: true }).selectOption("succeeded");
+  await page.getByLabel("任务编号", { exact: true }).fill("job-filter");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("heading", { name: "My job history" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Job status", exact: true })).toHaveValue("succeeded");
+  await expect(page.getByLabel("Job ID", { exact: true })).toHaveValue("job-filter");
+  await expect(page.getByRole("cell", { name: "Buck Diode Rectified Unidirectional", exact: true })).toBeVisible();
+});
+
+for (const storage of ["invalid", "disabled"] as const) {
+  test(`language falls back to Chinese with ${storage} preference storage`, async ({ page }) => {
+    await page.addInitScript((mode) => {
+      if (mode === "invalid") localStorage.setItem("pe-claw-language-v1", "unsupported-locale");
+      else Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage unavailable", "SecurityError"); } });
+    }, storage);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
+    await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+    await expect(page.getByRole("heading", { name: "Sign in to the design workspace" })).toBeVisible();
+  });
+}
+
+test("language preference synchronizes between open tabs", async ({ page, context }) => {
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(other.getByRole("heading", { name: "Sign in to the design workspace" })).toBeVisible();
+  await other.getByLabel("语言 / Language", { exact: true }).selectOption("zh-CN");
+  await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
+});
+
+for (const locale of ["zh-CN", "en"] as const) {
+  test(`mobile layout fits the ${locale} interface`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.getByLabel("语言 / Language", { exact: true }).selectOption(locale);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await setup(page);
+    await page.reload();
+    await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-DC", exact: true }) }).click();
+    await page.getByRole("button").filter({ has: page.getByRole("heading", { name: locale === "en" ? "Buck Diode Rectified Unidirectional" : "Buck 单向二极管整流", exact: true }) }).click();
+    await expect(page.getByRole("button", { name: locale === "en" ? "Review design" : "检查并确认设计", exact: true })).toBeVisible();
+    await expect(page.getByLabel("语言 / Language", { exact: true })).toBeVisible();
+    await page.getByLabel("语言 / Language", { exact: true }).selectOption(locale === "en" ? "zh-CN" : "en");
+    await expect(page.getByRole("heading", { name: locale === "en" ? "Buck 单向二极管整流" : "Buck Diode Rectified Unidirectional", exact: true })).toBeVisible();
+    await page.getByLabel("语言 / Language", { exact: true }).selectOption(locale);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`workspace-${locale}-mobile.png`), fullPage: true });
+  });
+}

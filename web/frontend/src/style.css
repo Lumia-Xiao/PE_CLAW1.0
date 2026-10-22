@@ -69,13 +69,13 @@ small {
   font-size: 12px;
 }
 .masthead {
-  height: 82px;
+  min-height: 82px;
   background: #193e47;
   color: white;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 32px;
+  padding: 16px 32px;
   border-bottom: 3px solid #b2cc9e;
 }
 .brand {
@@ -877,17 +877,14 @@ footer {
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .header-right {
-    display: none;
-  }
   .navigation {
     padding: 12px 22px;
   }
 }
 @media (max-width: 720px) {
   .masthead {
-    padding: 0 18px;
-    height: 74px;
+    padding: 14px 18px;
+    min-height: 74px;
   }
   .navigation {
     padding: 12px 16px;
@@ -978,6 +975,15 @@ footer {
 .admin-section > h2 { padding: 18px 20px; }
 .admin-reset { display: flex; gap: 6px; min-width: 260px; }
 .logout { border: 1px solid #4b6265; color: #d9e6e7; background: transparent; padding: 7px 11px; }
+.language-switcher { display: inline-flex; align-items: center; gap: 8px; color: #d9e6e7; font-size: 12px; flex-shrink: 0; }
+.language-switcher select { width: auto; min-width: 96px; padding: 7px 10px; background: #193e47; color: #fff; border: 1px solid #6e8e94; border-radius: 5px; }
+.masthead, .header-right { flex-wrap: wrap; }
+.header-right { row-gap: 10px; }
+@media (max-width: 720px) {
+  .masthead { gap: 14px; }
+  .header-right { width: 100%; justify-content: flex-start; }
+  .admin-create { grid-template-columns: 1fr; }
+}
 .operating-point form {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto;

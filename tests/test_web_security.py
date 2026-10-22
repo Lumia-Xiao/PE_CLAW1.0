@@ -14,6 +14,11 @@ from billiard.exceptions import SoftTimeLimitExceeded
 
 from pe_claw_web.jobs.store import JobStore, QuotaExceeded
 from pe_claw_web.schemas import BuckDesignRequest, DesignJobCreate, DesignResultResponse
+from pe_claw_web.schemas.security import (
+    AdminPasswordReset, AdminUserCreate, PasswordChangeRequest, RegisterRequest,
+)
+from pe_claw_web.security import password_hash, validate_password, verify_password
+from pydantic import ValidationError
 
 
 INPUT = dict(vin_min=36, vin_max=60, vout=12, pout=120, fs_khz=100,
@@ -76,28 +81,61 @@ def test_login_bearer_session_logout_and_no_cookie_or_csrf_state(secured):
     assert call(main.app, "GET", "/api/v1/auth/session", headers=headers).status_code == 401
 
 
+@pytest.mark.parametrize("length", [7, 8, 256, 257])
+def test_password_length_contract_for_registration_and_password_management(length):
+    password = "a" * length
+    valid = 8 <= length <= 256
+    payloads = [
+        (RegisterRequest, {"username": "student", "password": password}),
+        (AdminUserCreate, {"username": "student", "password": password}),
+        (PasswordChangeRequest, {"current_password": "old-pass", "new_password": password}),
+        (AdminPasswordReset, {"new_password": password}),
+    ]
+    if valid:
+        validate_password(password)
+        for model, payload in payloads:
+            model.model_validate(payload)
+    else:
+        with pytest.raises(ValueError, match="8-256"):
+            validate_password(password)
+        for model, payload in payloads:
+            with pytest.raises(ValidationError):
+                model.model_validate(payload)
+
+
+def test_eight_character_password_is_hashed_and_verified():
+    encoded = password_hash("test1234")
+    assert encoded != "test1234"
+    assert verify_password("test1234", encoded)
+    assert not verify_password("test1235", encoded)
+
+
 def test_registration_and_password_change_revoke_existing_sessions(secured):
     main, _, repository, _ = secured
+    for password in ("1234567", "x" * 257):
+        assert call(main.app, "POST", "/api/v1/auth/register", json={
+            "username": "new-student", "password": password,
+        }).status_code == 422
     registered = call(main.app, "POST", "/api/v1/auth/register", json={
-        "username": "new-student", "password": PASSWORD,
+        "username": "new-student", "password": "test1234",
     })
     assert registered.status_code == 201
     assert registered.json()["user"]["role"] == "user"
     assert call(main.app, "POST", "/api/v1/auth/register", json={
-        "username": "new-student", "password": PASSWORD,
+        "username": "new-student", "password": "test1234",
     }).status_code == 409
 
     old_headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
     changed = call(main.app, "POST", "/api/v1/auth/change-password", headers=old_headers, json={
-        "current_password": PASSWORD, "new_password": "a different secure password",
+        "current_password": "test1234", "new_password": "next1234",
     })
     assert changed.status_code == 204
     assert call(main.app, "GET", "/api/v1/auth/session", headers=old_headers).status_code == 401
     assert call(main.app, "POST", "/api/v1/auth/login", json={
-        "username": "new-student", "password": PASSWORD,
+        "username": "new-student", "password": "test1234",
     }).status_code == 401
     assert call(main.app, "POST", "/api/v1/auth/login", json={
-        "username": "new-student", "password": "a different secure password",
+        "username": "new-student", "password": "next1234",
     }).status_code == 200
     events = repository.list_audit(limit=20)
     assert any(event.action == "auth.register" for event in events)
@@ -207,7 +245,7 @@ def test_request_limit_cors_admin_and_audit_contract(secured):
     assert oversized.status_code == 413
     assert oversized.json()["code"] == "REQUEST_TOO_LARGE"
     created = call(main.app, "POST", "/api/v1/admin/users", headers=admin_headers,
-                   json={"username": "managed-user", "password": PASSWORD, "role": "user"})
+                   json={"username": "managed-user", "password": "test1234", "role": "user"})
     assert created.status_code == 201
     assert call(main.app, "GET", "/api/v1/admin/audit-events", headers=user_headers).status_code == 403
     audit = call(main.app, "GET", "/api/v1/admin/audit-events", headers=admin_headers)
@@ -258,10 +296,10 @@ def test_admin_can_manage_users_reset_password_and_cannot_lock_self_out(secured)
                    headers=admin_headers, json={"active": True, "role": "admin"})
     assert enabled.json()["active"] is True and enabled.json()["role"] == "admin"
     reset = call(main.app, "POST", f"/api/v1/admin/users/{user.user_id}/reset-password",
-                 headers=admin_headers, json={"new_password": "managed password changed"})
+                 headers=admin_headers, json={"new_password": "next1234"})
     assert reset.status_code == 204
     assert call(main.app, "POST", "/api/v1/auth/login", json={
-        "username": "managed-account", "password": "managed password changed",
+        "username": "managed-account", "password": "next1234",
     }).status_code == 200
     events = repository.list_audit(limit=30)
     assert any(event.action == "admin.user.update" for event in events)

@@ -49,8 +49,8 @@ def normalize_username(value: str) -> str:
 
 
 def validate_password(value: str) -> None:
-    if not 12 <= len(value) <= 256:
-        raise ValueError("Password must contain 12-256 characters")
+    if not 8 <= len(value) <= 256:
+        raise ValueError("Password must contain 8-256 characters")
 
 
 def password_hash(password: str) -> str:

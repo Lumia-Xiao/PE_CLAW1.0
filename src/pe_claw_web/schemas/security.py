@@ -15,12 +15,12 @@ class LoginRequest(WebContractModel):
 
 class RegisterRequest(WebContractModel):
     username: str = Field(min_length=3, max_length=64)
-    password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=8, max_length=256)
 
 
 class PasswordChangeRequest(WebContractModel):
     current_password: str = Field(min_length=1, max_length=256)
-    new_password: str = Field(min_length=12, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
 
 
 class UserSummary(WebContractModel):
@@ -46,7 +46,7 @@ class AdminUserUpdate(WebContractModel):
 
 
 class AdminPasswordReset(WebContractModel):
-    new_password: str = Field(min_length=12, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
 
 
 class SessionResponse(WebContractModel):
@@ -65,7 +65,7 @@ class SessionInfo(WebContractModel):
 
 class AdminUserCreate(WebContractModel):
     username: str = Field(min_length=3, max_length=64)
-    password: str = Field(min_length=12, max_length=256)
+    password: str = Field(min_length=8, max_length=256)
     role: Literal["user", "admin"] = "user"
 
 

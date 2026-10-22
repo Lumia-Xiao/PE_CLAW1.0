@@ -24,7 +24,7 @@ def main() -> None:
             raise SystemExit("--password-stdin requires redirected stdin")
         password = sys.stdin.readline().rstrip("\r\n")
     else:
-        password = getpass("Password (12-256 characters): ")
+        password = getpass("Password (8-256 characters): ")
         confirmation = getpass("Confirm password: ")
         if password != confirmation:
             raise SystemExit("Passwords do not match")

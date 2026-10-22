@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { artifactBlob, safeDownload, type Artifact, type Json, type Result } from "./api";
+import { messageText, stageText, t as tr, useLanguage } from "./i18n";
 
 function ArtifactDownload({ artifact }: { artifact: Artifact }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (!safeDownload(artifact.download_url)) return <span>下载地址不可用</span>;
+  if (!safeDownload(artifact.download_url)) return <span>{tr("下载地址不可用")}</span>;
   return <button className="button" disabled={busy} onClick={async () => {
     setBusy(true); setFailed(false);
     try {
@@ -15,7 +16,7 @@ function ArtifactDownload({ artifact }: { artifact: Artifact }) {
       URL.revokeObjectURL(url);
     } catch { setFailed(true); }
     finally { setBusy(false); }
-  }}>{failed ? "下载失败，重试" : busy ? "正在下载…" : "下载"}</button>;
+  }}>{failed ? tr("下载失败，重试") : busy ? tr("正在下载…") : tr("下载")}</button>;
 }
 
 function ArtifactImage({ artifact, alt }: { artifact: Artifact; alt: string }) {
@@ -61,7 +62,7 @@ const number = (v: Json | undefined): number | undefined => {
 };
 export const format = (v: Json | undefined): string =>
   v === null || v === undefined
-    ? "未提供"
+    ? tr("未提供")
     : typeof v === "number"
       ? Number(v.toPrecision(6)).toString()
       : String(v);
@@ -88,17 +89,17 @@ function rowsOf(value: Json, path = ""): Row[] {
 function DataTable({ value }: { value: Json }) {
   const rows = rowsOf(value);
   const [limit, setLimit] = useState(80);
-  if (!rows.length) return <p className="empty-small">此阶段暂无结果。</p>;
+  if (!rows.length) return <p className="empty-small">{tr("此阶段暂无结果。")}</p>;
   return (
     <>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>参数 / Parameter</th>
-              <th>数值</th>
-              <th>单位</th>
-              <th>来源</th>
+              <th>{tr("参数")}</th>
+              <th>{tr("数值")}</th>
+              <th>{tr("单位")}</th>
+              <th>{tr("来源")}</th>
             </tr>
           </thead>
           <tbody>
@@ -114,8 +115,7 @@ function DataTable({ value }: { value: Json }) {
         </table>
       </div>
       {rows.length > limit && (
-        <button onClick={() => setLimit(limit + 200)}>
-          显示更多（{limit} / {rows.length}）
+        <button onClick={() => setLimit(limit + 200)}>{tr("显示更多（{0} / {1}）", limit, rows.length)}
         </button>
       )}
     </>
@@ -140,8 +140,8 @@ function EfficiencyChart({ data }: { data: Json }) {
   const y = (v: number) => 225 - ((v * 100 - low) / (high - low)) * 190;
   return (
     <figure className="chart">
-      <figcaption>效率曲线 · 固定硬件负载扫描</figcaption>
-      <svg viewBox="0 0 730 275" role="img" aria-label="效率与负载曲线">
+      <figcaption>{tr("效率曲线 · 固定硬件负载扫描")}</figcaption>
+      <svg viewBox="0 0 730 275" role="img" aria-label={tr("效率与负载曲线")}>
         {[0, 1, 2, 3, 4].map((i) => (
           <g key={i}>
             <line
@@ -173,11 +173,8 @@ function EfficiencyChart({ data }: { data: Json }) {
           0
         </text>
         <text x="650" y="249">
-          {maxX} p.u.
-        </text>
-        <text x="320" y="268">
-          负载 Load
-        </text>
+          {maxX} p.u.</text>
+        <text x="320" y="268">{tr("负载")}</text>
       </svg>
     </figure>
   );
@@ -200,8 +197,8 @@ function WaveformChannels({ data }: { data: Json }) {
   const minTime = times[0], span = Math.max(times[times.length - 1] - minTime, Number.EPSILON);
   const laneHeight = 72;
   return <figure className="chart waveform-channels">
-    <figcaption>多通道工作点波形 · 与当前固定硬件结果绑定</figcaption>
-    <svg viewBox={`0 0 760 ${channels.length * laneHeight + 35}`} role="img" aria-label="多通道工作点波形">
+    <figcaption>{tr("多通道工作点波形 · 与当前固定硬件结果绑定")}</figcaption>
+    <svg viewBox={`0 0 760 ${channels.length * laneHeight + 35}`} role="img" aria-label={tr("多通道工作点波形")}>
       {channels.map((channel, lane) => {
         const low = Math.min(...channel.values), high = Math.max(...channel.values);
         const range = Math.max(high - low, Number.EPSILON);
@@ -259,7 +256,7 @@ function CapacitorPareto({ data }: { data: Json }) {
   return <div className="specialized-grid">
     {["input", "output"].map((side) => {
       const value = object(data[side]) ? data[side] : {};
-      return <ScatterChart key={side} title={`${side === "input" ? "输入" : "输出"}电容 Pareto · 体积/损耗`}
+      return <ScatterChart key={side} title={tr("{0}电容 Pareto · 体积/损耗", side === "input" ? tr("输入") : tr("输出"))}
         points={value.pareto} xKey="volume_cm3" yKey="loss_w" labelKey="part_number" />;
     })}
   </div>;
@@ -270,8 +267,8 @@ function GeometryComparison({ data }: { data: Json }) {
   const targets = data.targets.filter(object).filter((target) => object(target.layout));
   if (targets.length === 0) return null;
   return <figure className="chart geometry-comparison">
-    <figcaption>磁件 2D/3D 几何比较 · Min-volume / Min-loss / Recommended</figcaption>
-    <div className="geometry-grid" role="img" aria-label="磁件 2D/3D 几何比较">
+    <figcaption>{tr("磁件 2D/3D 几何比较 · Min-volume / Min-loss / Recommended")}</figcaption>
+    <div className="geometry-grid" role="img" aria-label={tr("磁件 2D/3D 几何比较")}>
       {targets.map((target, index) => {
         const layout = target.layout as Record<string, Json>;
         const outerW = number(layout.outer_width_mm) || 1, outerH = number(layout.outer_height_mm) || 1;
@@ -281,7 +278,7 @@ function GeometryComparison({ data }: { data: Json }) {
         const y = 15 + (outerH - windowH) / outerH * 35;
         const w = windowW / outerW * 100, h = windowH / outerH * 70;
         return <div key={`${String(target.role)}-${index}`}>
-          <strong>{String(target.label || target.role)}</strong>
+          <strong>{tr(String(target.label || target.role))}</strong>
           <svg viewBox="0 0 150 120">
             <rect x="15" y="15" width="100" height="70" rx="5" fill="#9fb3af" stroke="#345b55" />
             <rect x={x} y={y} width={w} height={h} fill="#fff" stroke="#345b55" />
@@ -289,7 +286,7 @@ function GeometryComparison({ data }: { data: Json }) {
             <rect x="45" y="35" width="40" height="30" fill="none" stroke="#d06b37" strokeWidth="5" />
           </svg>
           <small>{format(layout.overall_width_mm)} × {format(layout.overall_height_mm)} × {format(layout.overall_depth_mm)} mm</small>
-          <small>{String(layout.core_name || "")} · {format(layout.turns)} turns</small>
+          <small>{String(layout.core_name || "")} · {format(layout.turns)} {tr("turns")}</small>
         </div>;
       })}
     </div>
@@ -300,8 +297,8 @@ function EfficiencySpecialized({ data }: { data: Json }) {
   if (!object(data)) return null;
   return <>
     <EfficiencyChart data={data} />
-    <ScatterChart title="损耗分解 · 固定硬件负载扫描" points={data.points} xKey="load_ratio" yKey="total_loss" labelKey="load_ratio" />
-    <ScatterChart title="功率因数扫描 · 效率" points={data.pf_points} xKey="power_factor" yKey="efficiency" labelKey="power_factor" />
+    <ScatterChart title={tr("损耗分解 · 固定硬件负载扫描")} points={data.points} xKey="load_ratio" yKey="total_loss" labelKey="load_ratio" />
+    <ScatterChart title={tr("功率因数扫描 · 效率")} points={data.pf_points} xKey="power_factor" yKey="efficiency" labelKey="power_factor" />
   </>;
 }
 
@@ -312,6 +309,7 @@ export default function Results({
   result: Result | null;
   artifacts: Artifact[];
 }) {
+  useLanguage();
   const [tab, setTab] = useState(0);
   const [key, title, chinese] = sections[tab];
   const summary = result?.summary;
@@ -348,15 +346,15 @@ export default function Results({
   const candidate =
     summary && object(summary.candidate) ? summary.candidate : {};
   return (
-    <section className="results panel" aria-label="设计结果">
+    <section className="results panel" aria-label={tr("设计结果")}>
       <div className="panel-head">
         <div>
-          <span className="eyebrow">DESIGN RESULTS</span>
-          <h2>设计结果</h2>
+          <span className="eyebrow">{tr("DESIGN RESULTS")}</span>
+          <h2>{tr("设计结果")}</h2>
         </div>
-        <span className="tag">{result ? "已加载" : "等待设计"}</span>
+        <span className="tag">{result ? tr("已加载") : tr("等待设计")}</span>
       </div>
-      <div className="tabs" role="tablist" aria-label="结果页面">
+      <div className="tabs" role="tablist" aria-label={tr("结果页面")}>
         {sections.map(([, name], i) => (
           <button
             id={`tab-${i}`}
@@ -366,7 +364,7 @@ export default function Results({
             aria-controls="result-panel"
             onClick={() => setTab(i)}
           >
-            {name}
+            {tr(name)}
           </button>
         ))}
       </div>
@@ -377,19 +375,19 @@ export default function Results({
         className="result-content"
       >
         <h3>
-          {title} <small>{chinese}</small>
+          {tr(chinese)}
         </h3>
         {!result ? (
           <div className="empty">
             <span className="empty-mark">∿</span>
-            <h3>从一次设计开始</h3>
-            <p>填写左侧参数并运行设计。结果、警告与文件将在这里显示。</p>
+            <h3>{tr("从一次设计开始")}</h3>
+            <p>{tr("填写左侧参数并运行设计。结果、警告与文件将在这里显示。")}</p>
           </div>
         ) : key === "files" ? (
           <>
-            <p className="muted">下载当前任务生成的文件。</p>
+            <p className="muted">{tr("下载当前任务生成的文件。")}</p>
             {artifacts.length === 0 ? (
-              <p>此任务尚未生成可下载文件。</p>
+              <p>{tr("此任务尚未生成可下载文件。")}</p>
             ) : (
               <ul className="file-list">
                 {artifacts.map((a) => (
@@ -397,9 +395,8 @@ export default function Results({
                     <div>
                       <strong>{a.name}</strong>
                       <small>
-                        {a.media_type} · {(a.size / 1024).toFixed(1)} KB
-                        {a.stage ? ` · 阶段：${a.stage}` : ""}
-                        {a.schema_version ? ` · 格式版本：${a.schema_version}` : ""}
+                        {a.media_type} · {(a.size / 1024).toFixed(1)} KB{a.stage ? tr(" · 阶段：{0}", stageText(a.stage)) : ""}
+                        {a.schema_version ? tr(" · 格式版本：{0}", a.schema_version) : ""}
                         {a.sha256 ? <><br /><code className="checksum">SHA-256: {a.sha256}</code></> : ""}
                       </small>
                     </div>
@@ -409,25 +406,25 @@ export default function Results({
               </ul>
             )}
             <details>
-              <summary>查看完整结果 JSON</summary>
+              <summary>{tr("查看完整结果 JSON")}</summary>
               <pre>{JSON.stringify(result, null, 2)}</pre>
             </details>
           </>
         ) : unavailable ? (
           <div className="empty">
-            <h3>{object(value) && value.status === "blocked" ? "此阶段被阻塞" : "此阶段尚未提供数据"}</h3>
-            <p>{object(value) && value.blocked_reason ? format(value.blocked_reason) : `当前任务没有可用的 ${title} 结果。`}</p>
-            {stageWarnings.map((warning, i) => <p key={i}>{warning}</p>)}
+            <h3>{object(value) && value.status === "blocked" ? tr("此阶段被阻塞") : tr("此阶段尚未提供数据")}</h3>
+            <p>{object(value) && value.blocked_reason ? messageText(format(value.blocked_reason)) : tr("当前任务没有可用的 {0} 结果。", tr(title))}</p>
+            {stageWarnings.map((warning, i) => <p key={i}>{messageText(warning)}</p>)}
           </div>
         ) : (
           <>
             {key === "summary" && (
               <div className="metrics">
                 {[
-                  ["inductance", "电感"],
-                  ["capacitance", "电容"],
-                  ["duty", "占空比"],
-                  ["output_current", "输出电流"],
+                  ["inductance", tr("电感")],
+                  ["capacitance", tr("电容")],
+                  ["duty", tr("占空比")],
+                  ["output_current", tr("输出电流")],
                 ].map(([name, label]) => {
                   const v = candidate[name];
                   return (
@@ -441,18 +438,16 @@ export default function Results({
               </div>
             )}
             {key === "waveform" && !(object(value) && object(value.samples)) && (
-              <p className="notice">
-                当前报告提供波形统计值，未包含时域采样序列。
-              </p>
+              <p className="notice">{tr("当前报告提供波形统计值，未包含时域采样序列。")}</p>
             )}
             {key === "waveform" && <WaveformChannels data={value!} />}
             {key === "capacitor_pf" && <CapacitorPareto data={value!} />}
-            {key === "inductor_pf" && object(value) && <ScatterChart title="磁件候选比较 · 体积/损耗" points={value.candidate_comparison} xKey="volume_m3" yKey="loss_w" />}
+            {key === "inductor_pf" && object(value) && <ScatterChart title={tr("磁件候选比较 · 体积/损耗")} points={value.candidate_comparison} xKey="volume_m3" yKey="loss_w" />}
             {key === "inductor" && summary?.geometry && <GeometryComparison data={summary.geometry} />}
             {key === "geometry" && <GeometryComparison data={value!} />}
             {key === "efficiency_sweep" && <EfficiencySpecialized data={value!} />}
-            {preview && safeDownload(preview.download_url) && <ArtifactImage artifact={preview} alt={`${title} · 当前任务计算曲线`} />}
-            {stageWarnings.map((warning, i) => <p className="notice" key={i}>{warning}</p>)}
+            {preview && safeDownload(preview.download_url) && <ArtifactImage artifact={preview} alt={tr("{0} · 当前任务计算曲线", tr(title))} />}
+            {stageWarnings.map((warning, i) => <p className="notice" key={i}>{messageText(warning)}</p>)}
             <DataTable key={`${tab}-${result.job_id}`} value={object(value) ? Object.fromEntries(Object.entries(value).filter(([name]) =>
               !["samples", "pareto", "candidate_comparison"].includes(name),
             )) : value!} />

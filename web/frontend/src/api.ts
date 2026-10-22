@@ -190,41 +190,66 @@ export class ApiError extends Error {
 export async function request<T>(
   url: string,
   options: RequestInit = {},
+  timeoutMs = 15000,
 ): Promise<T> {
-  let response: Response;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
   try {
-    const timeout = AbortSignal.timeout(15000);
-    const signal = options.signal
-      ? AbortSignal.any([options.signal, timeout])
-      : timeout;
-    response = await fetch(url, authenticatedOptions({ ...options, signal }));
-  } catch (error) {
-    if (options.signal?.aborted) throw error;
-    throw new ApiError("无法连接设计服务，请检查服务是否已启动后重试。", 0);
-  }
-  if (!response.ok) {
-    if (response.status === 401) {
-      clearAuthToken();
-      window.dispatchEvent(new Event("pe-claw-auth-expired"));
+    const response = await fetch(url, authenticatedOptions({ ...options, signal }));
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearAuthToken();
+        window.dispatchEvent(new Event("pe-claw-auth-expired"));
+      }
+      const body = await response.json().catch(() => ({}));
+      const detail = body.detail;
+      const message = typeof body.message === "string"
+        ? body.message
+        : Array.isArray(detail)
+        ? detail
+            .map(
+              (e: { loc: string[]; msg: string }) =>
+                `${e.loc.join(".")}: ${e.msg}`,
+            )
+            .join("；")
+          : typeof detail === "string"
+            ? detail
+            : `请求失败（${response.status}）`;
+      throw new ApiError(message, response.status);
     }
-    const body = await response.json().catch(() => ({}));
-    const detail = body.detail;
-    const message = typeof body.message === "string"
-      ? body.message
-      : Array.isArray(detail)
-      ? detail
-          .map(
-            (e: { loc: string[]; msg: string }) =>
-              `${e.loc.join(".")}: ${e.msg}`,
-          )
-          .join("；")
-        : typeof detail === "string"
-          ? detail
-          : `请求失败（${response.status}）`;
-    throw new ApiError(message, response.status);
+    if (response.status === 204) return undefined as T;
+    // The response body can also lose its connection after headers arrive.
+    return await response.json() as T;
+  } catch (error) {
+    if (options.signal?.aborted || error instanceof ApiError || error instanceof SyntaxError) throw error;
+    throw new ApiError(timeout.aborted
+      ? "设计服务响应超时，请稍后重试。"
+      : "无法连接设计服务，请检查服务是否已启动后重试。", 0);
   }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+}
+
+export async function createDesignJob(
+  topology: string,
+  rawInput: Record<string, string | number>,
+): Promise<Job> {
+  const options = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request: { topology, raw_input: rawInput }, execution_profile: "complete" }),
+  };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // SQLite may wait 30 seconds for a write lock before queue handoff.
+      return await request<Job>("/api/v1/design-jobs", options, 45000);
+    } catch (error) {
+      if (attempt !== 0 || !(error instanceof ApiError) || ![0, 502, 504].includes(error.status)) throw error;
+      // Only job creation is retried: the backend deduplicates the exact inputs,
+      // including when it accepted the job but the response was lost.
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
 }
 export async function artifactBlob(url: string): Promise<Blob> {
   const safe = safeDownload(url);
