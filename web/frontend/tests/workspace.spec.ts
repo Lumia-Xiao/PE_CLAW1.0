@@ -1008,6 +1008,42 @@ test("language preference synchronizes between open tabs", async ({ page, contex
   await expect(page.getByRole("heading", { name: "登录设计工作区" })).toBeVisible();
 });
 
+test("light and dark appearance persists without changing workspace state", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect.poll(() => page.locator(".language-switcher option").first().evaluate((option) => {
+    const style = getComputedStyle(option);
+    return `${style.color}|${style.backgroundColor}`;
+  })).toBe("rgb(23, 55, 59)|rgb(247, 251, 250)");
+  await expect(page.getByRole("button", { name: "切换到夜间模式", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(() => page.locator(".language-switcher option").first().evaluate((option) => {
+    const style = getComputedStyle(option);
+    return `${style.color}|${style.backgroundColor}`;
+  })).toBe("rgb(228, 244, 241)|rgb(16, 43, 46)");
+  await expect(page.getByRole("button", { name: "切换到白天模式", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("pe-claw-theme-v1"))).toBe("dark");
+
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(page.getByRole("button", { name: "Switch to light mode", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("heading", { name: "Sign in to the design workspace" })).toBeVisible();
+  await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("appearance preference synchronizes between open tabs", async ({ page, context }) => {
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+  await expect(other.locator("html")).toHaveAttribute("data-theme", "dark");
+  await other.getByRole("button", { name: "切换到白天模式", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
 for (const locale of ["zh-CN", "en"] as const) {
   test(`mobile layout fits the ${locale} interface`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });

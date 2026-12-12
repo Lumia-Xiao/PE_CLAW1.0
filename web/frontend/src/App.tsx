@@ -25,6 +25,7 @@ import {
 import Results from "./Results";
 import { LanguageSwitcher, messageText, stageText, t as tr, useLanguage } from "./i18n";
 import { formatDateTime, useTimeZone } from "./dateTime";
+import { ThemeSwitcher } from "./theme";
 
 const storageKey = "pe-claw-web-v1";
 type Saved = { jobId?: string; draft?: Record<string, string> };
@@ -722,9 +723,9 @@ export default function App() {
     return <>
       <header className="masthead">
         <div className="brand"><span className="logo">PE</span><div><strong>PE-Claw</strong><small>{tr("POWER ELECTRONICS DESIGN")}</small></div></div>
-        <LanguageSwitcher />
+        <div className="header-right"><ThemeSwitcher /><LanguageSwitcher /></div>
       </header>
-      <main className="login-shell">
+      <main className="login-shell auth-canvas">
         {authState === "checking" ? <p role="status" className="loading">{tr("正在验证会话…")}</p> :
           <form className="panel login-panel" onSubmit={authMode === "login" ? signIn : registerAccount}>
             <span className="eyebrow">{tr("SECURE WORKSPACE")}</span>
@@ -753,6 +754,7 @@ export default function App() {
           </div>
         </div>
         <div className="header-right">
+          <ThemeSwitcher />
           <LanguageSwitcher />
           <span className="dot" /> {signedInAs}
           <button className="logout" onClick={() => setPage("account")}>{tr("账户")}</button>
@@ -782,7 +784,7 @@ export default function App() {
           >{tr("当前任务")}</button>
         )}
       </nav>
-      <main>
+      <main key={page} className={`app-main page-${page}`}>
         {catalogError ? (
           <div className="panel service-error" role="alert">
             <h2>{tr("设计服务暂不可用")}</h2>

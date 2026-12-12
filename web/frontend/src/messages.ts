@@ -27,6 +27,8 @@ export const messages: readonly (readonly [string, string])[] = [
   ["正在处理…", "Processing…"], ["登录", "Sign in"], ["注册并登录", "Register and sign in"],
   ["创建新账户", "Create an account"], ["返回登录", "Back to sign in"],
   ["账户", "Account"], ["管理", "Administration"], ["退出", "Sign out"],
+  ["白天", "Light"], ["夜间", "Dark"],
+  ["切换到白天模式", "Switch to light mode"], ["切换到夜间模式", "Switch to dark mode"],
   ["工作区导航", "Workspace navigation"], ["分类", "Categories"], ["拓扑列表", "Topologies"],
   ["选择转换器分类", "Choose a converter category"], ["我的任务", "My jobs"],
   ["当前任务", "Current job"], ["设计服务暂不可用", "Design service unavailable"],
