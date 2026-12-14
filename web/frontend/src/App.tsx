@@ -737,26 +737,57 @@ export default function App() {
         },
       ]);
   if (authState !== "authenticated") {
+    const isRegistering = authMode === "register";
     return <>
-      <header className="masthead">
+      <header className="masthead auth-header">
         <div className="brand"><span className="logo">PE</span><div><strong>PE-Claw</strong><small>{tr("POWER ELECTRONICS DESIGN")}</small></div></div>
         <div className="header-right"><ThemeSwitcher /><LanguageSwitcher /></div>
       </header>
-      <main className="login-shell auth-canvas">
-        {authState === "checking" ? <p role="status" className="loading">{tr("正在验证会话…")}</p> :
-          <form className="panel login-panel" onSubmit={authMode === "login" ? signIn : registerAccount}>
-            <span className="eyebrow">{tr("SECURE WORKSPACE")}</span>
-            <h1>{authMode === "login" ? tr("登录设计工作区") : tr("注册设计账户")}</h1>
-            <p>{authMode === "login" ? tr("任务、结果和下载仅对其所有者可见。") : tr("用户名使用小写字母开头；密码至少 8 个字符。")}</p>
-            <label>{tr("用户名")}<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
-            <label>{tr("密码")}<input type="password" minLength={authMode === "register" ? 8 : 1} autoComplete={authMode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-            {authMode === "register" && <label>{tr("确认密码")}<input type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required /></label>}
-            {authError && <div className="error" role="alert">{messageText(authError)}</div>}
-            <button className="primary" disabled={authBusy}>{authBusy ? tr("正在处理…") : authMode === "login" ? tr("登录") : tr("注册并登录")}</button>
-            <button type="button" onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); setPassword(""); setConfirmPassword(""); }}>
-              {authMode === "login" ? tr("创建新账户") : tr("返回登录")}
-            </button>
-          </form>}
+      <main className="auth-page">
+        <div className="auth-visual" aria-hidden="true">
+          <CircuitBoardArt />
+        </div>
+        <div className="auth-content">
+          {authState === "checking" ? (
+            <p role="status" className="auth-session-status">{tr("正在验证会话…")}</p>
+          ) : (
+            <form className="auth-form" aria-labelledby="auth-title" onSubmit={isRegistering ? registerAccount : signIn}>
+              <div className="auth-intro">
+                <h1 id="auth-title">{tr(isRegistering ? "注册设计账户" : "登录设计工作区")}</h1>
+                <p>{tr(isRegistering ? "用户名使用小写字母开头；密码至少 8 个字符。" : "任务、结果和下载仅对其所有者可见。")}</p>
+              </div>
+              <label>
+                {tr("用户名")}
+                <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} required />
+              </label>
+              <label>
+                {tr("密码")}
+                <input name="password" type="password" minLength={isRegistering ? 8 : 1} autoComplete={isRegistering ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </label>
+              {isRegistering && (
+                <label>
+                  {tr("确认密码")}
+                  <input name="confirm-password" type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                </label>
+              )}
+              {authError && <div className="error" role="alert">{messageText(authError)}</div>}
+              <button className="primary auth-submit" type="submit" disabled={authBusy}>
+                {tr(authBusy ? "正在处理…" : isRegistering ? "注册并登录" : "登录")}
+                {!authBusy && <span aria-hidden="true">→</span>}
+              </button>
+              <div className="auth-alternative">
+                <button type="button" disabled={authBusy} onClick={() => {
+                  setAuthMode(isRegistering ? "login" : "register");
+                  setAuthError("");
+                  setPassword("");
+                  setConfirmPassword("");
+                }}>
+                  {tr(isRegistering ? "返回登录" : "创建新账户")}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </main>
     </>;
   }

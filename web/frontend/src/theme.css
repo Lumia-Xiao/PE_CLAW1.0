@@ -113,7 +113,7 @@ h2 { font-weight: 650; letter-spacing: -.025em; }
 .navigation button:hover:not(:disabled) { border-color: var(--line-strong); box-shadow: none; }
 .navigation .breadcrumb { color: var(--ink-600); }
 
-.app-main, .login-shell {
+.app-main {
   position: relative; max-width: 1680px; min-height: calc(100vh - 210px); padding: 42px clamp(18px, 3.2vw, 54px) 64px;
   animation: page-enter 480ms cubic-bezier(.22, 1, .36, 1) both;
 }
@@ -220,9 +220,6 @@ progress::-webkit-progress-value { border-radius: 99px; background: linear-gradi
 .error { border-color: rgba(201, 84, 65, .18); color: #963b31; background: rgba(255, 239, 235, .74); }
 .notice { border-left: 3px solid rgba(47, 154, 160, .46); background: rgba(235, 246, 247, .72); }
 
-.auth-canvas { max-width: none; min-height: calc(100vh - 88px); padding: 48px 20px; background: radial-gradient(circle at 30% 48%, rgba(55, 198, 161, .12), transparent 24rem), radial-gradient(circle at 70% 68%, rgba(110, 213, 220, .10), transparent 22rem); }
-.login-panel { position: relative; width: min(450px, 100%); padding: 40px; border: 1px solid rgba(16, 106, 98, .14); border-radius: var(--radius-lg); box-shadow: 0 34px 90px rgba(7, 44, 45, .14); overflow: hidden; }
-.login-panel::before { position: absolute; width: 170px; height: 170px; right: -85px; top: -85px; content: ""; border: 1px solid rgba(55, 198, 161, .16); border-radius: 50%; box-shadow: 0 0 0 24px rgba(55, 198, 161, .025), 0 0 0 48px rgba(55, 198, 161, .015); }
 .account-panel, .admin-create { border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
 footer { border-color: rgba(16, 70, 72, .09); color: var(--ink-500); background: rgba(246, 249, 247, .62); }
 
@@ -335,8 +332,6 @@ html[data-theme="dark"] .empty-small { color: var(--ink-600); }
 html[data-theme="dark"] .empty h3 { color: var(--ink-700); }
 html[data-theme="dark"] .file-list li,
 html[data-theme="dark"] dl > div { border-color: rgba(151, 210, 201, .08); }
-html[data-theme="dark"] .auth-canvas { background: radial-gradient(circle at 30% 48%, rgba(55, 198, 161, .10), transparent 24rem), radial-gradient(circle at 70% 68%, rgba(49, 136, 145, .08), transparent 22rem); }
-html[data-theme="dark"] .login-panel { border-color: rgba(116, 213, 196, .15); background: rgba(10, 29, 31, .90); box-shadow: 0 36px 100px rgba(0, 0, 0, .34); }
 html[data-theme="dark"] footer { border-color: rgba(133, 197, 189, .08); color: #718b89; background: rgba(6, 18, 20, .72); }
 html[data-theme="dark"] .theme-switcher,
 html[data-theme="dark"] .logout { color: rgba(230, 248, 246, .82); background: rgba(255, 255, 255, .035); box-shadow: none; }
@@ -364,7 +359,6 @@ html[data-theme="dark"] .language-switcher option { color: #e4f4f1; background: 
   .category-card { min-height: 218px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace aside { position: static; }
-  .login-panel { padding: 28px 22px; }
   .tabs { padding-inline: 8px; }
   .hardware-volume, .hardware-assembly { padding: 14px; }
   .hardware-assembly > svg { min-width: 500px; }

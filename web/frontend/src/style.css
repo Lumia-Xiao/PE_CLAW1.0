@@ -960,11 +960,6 @@ footer {
 .checksum { overflow-wrap: anywhere; word-break: break-all; }
 .file-list li > div { min-width: 0; }
 .file-list .button { flex-shrink: 0; white-space: nowrap; }
-.login-shell { min-height: calc(100vh - 74px); display: grid; place-items: center; }
-.login-panel { width: min(430px, 100%); padding: 34px; display: grid; gap: 18px; }
-.login-panel h1 { margin: 0; }
-.login-panel label { display: grid; gap: 7px; font-weight: 700; }
-.login-panel input { width: 100%; }
 .account-panel { width: min(620px, 100%); padding: 26px; display: grid; gap: 16px; }
 .account-panel label { display: grid; gap: 7px; font-weight: 650; }
 .account-panel p { color: #637a80; }

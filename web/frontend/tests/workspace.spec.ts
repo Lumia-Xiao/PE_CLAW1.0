@@ -603,6 +603,35 @@ test("catalog connection error is recoverable", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("sign-in and registration fit desktop and narrow mobile layouts", async ({ page }, info) => {
+  await page.goto("/");
+  const visual = page.locator(".auth-visual");
+  const login = page.getByRole("form", { name: "登录设计工作区" });
+  const username = login.getByLabel("用户名", { exact: true });
+  await expect(login).toBeVisible();
+  await expect(username).toHaveAttribute("autocomplete", "username");
+  await expect(login.getByLabel("密码", { exact: true })).toHaveAttribute("autocomplete", "current-password");
+  const [visualBox, loginBox] = await Promise.all([visual.boundingBox(), login.boundingBox()]);
+  expect(loginBox!.x).toBeGreaterThanOrEqual(visualBox!.x + visualBox!.width);
+  await page.screenshot({ path: info.outputPath("login-desktop.png"), fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await page.getByRole("button", { name: "Create an account", exact: true }).click();
+  const register = page.getByRole("form", { name: "Create a design account" });
+  await expect(register.getByLabel("Confirm password")).toHaveAttribute("autocomplete", "new-password");
+  await expect(register.getByRole("button", { name: "Register and sign in", exact: true })).toBeInViewport();
+  const [mobileVisualBox, registerBox] = await Promise.all([visual.boundingBox(), register.boundingBox()]);
+  expect(registerBox!.y).toBeGreaterThanOrEqual(mobileVisualBox!.y + mobileVisualBox!.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: info.outputPath("register-mobile-dark.png"), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("button", { name: "Back to sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to the design workspace" })).toBeVisible();
+});
+
 test("login stores only the bearer session and logout clears prior user workspace", async ({ page }) => {
   await page.addInitScript(({ id }) => {
     sessionStorage.setItem("pe-claw-session-v1", "expired-token");
