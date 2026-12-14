@@ -591,6 +591,8 @@ export default function App() {
       setSignedInAs(session.user.username);
       setSignedInUser(session.user);
       setAuthState("authenticated");
+      setPage("categories");
+      setCategory("");
       setJobId("");
       setDraft({});
       setRetry((value) => value + 1);
@@ -622,6 +624,8 @@ export default function App() {
       setSignedInAs(session.user.username);
       setSignedInUser(session.user);
       setAuthState("authenticated");
+      setPage("categories");
+      setCategory("");
       setJobId("");
       setDraft({});
     } catch (e) {

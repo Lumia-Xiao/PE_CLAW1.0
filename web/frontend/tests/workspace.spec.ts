@@ -324,19 +324,24 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
       capacitor: { available: true, input: { pareto: [
         { part_number: "CAP-A", volume_cm3: 10, loss_w: 0.9, recommended: false },
         { part_number: "CAP-B", volume_cm3: 13, loss_w: 0.5, recommended: true },
-      ] }, output: { pareto: [
+      ], representatives: { recommended: { part_number: "CAP-B", volume_cm3: 13, loss_w: 0.5, total_count: 4, recommended: true } } }, output: { pareto: [
         { part_number: "CAP-C", volume_cm3: 8, loss_w: 0.8, recommended: false },
         { part_number: "CAP-D", volume_cm3: 11, loss_w: 0.4, recommended: true },
-      ] } },
+      ], representatives: { recommended: { part_number: "CAP-D", volume_cm3: 11, loss_w: 0.4, total_count: 2, recommended: true } } } },
       magnetic: { available: true, candidate_comparison: [
         { design_id: "L-A", volume_m3: 0.000002, loss_w: 2.1 },
         { design_id: "L-B", volume_m3: 0.000003, loss_w: 1.2 },
-      ], representatives: [{ design_id: "L-B", turns: 12 }] },
-      geometry: { available: true, targets: [{ role: "recommended", label: "Recommended", layout: {
+      ], selected_design_id: "L-B", representatives: [{ design_id: "L-B", turns: 12 }] },
+      geometry: { available: true, selected_design_id: "L-B", targets: [{ design_id: "L-B", role: "recommended", label: "Recommended", layout: {
         core_name: "E42", turns: 12, outer_width_mm: 42, outer_height_mm: 35,
         window_width_mm: 20, window_height_mm: 12, overall_width_mm: 46,
         overall_height_mm: 39, overall_depth_mm: 22,
       } }] },
+      hardware: {
+        semiconductor: { selected_devices: { main_switch: "C3M0065090D", rectifier_diode: "C4D20120D" }, selection_status: "pass" },
+        capacitor: { input_part_number: "CAP-B", output_part_number: "CAP-D", selection_status: "pass" },
+        magnetic: { selected_design_id: "L-B", chosen_design_ids: ["L-B"], selection_status: "pass" },
+      },
       efficiency_sweep: { available: true, status: "available", points: [
         { load_ratio: 0.5, efficiency: 0.91, total_loss: 8 },
         { load_ratio: 1, efficiency: 0.94, total_loss: 12 },
@@ -347,6 +352,10 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   } }));
 
   await page.goto("/");
+  await expect(page.getByRole("tab")).toHaveText([
+    "设计摘要", "波形", "电气应力", "半导体", "电容 Pareto", "电容", "磁件 Pareto",
+    "电感综合", "磁性器件", "损耗", "热分析", "几何", "效率", "硬件总览", "报告下载",
+  ]);
   await page.getByRole("tab", { name: "波形", exact: true }).click();
   await expect(page.getByRole("img", { name: "多通道工作点波形" })).toBeVisible();
   await page.getByRole("tab", { name: "电容 Pareto", exact: true }).click();
@@ -359,6 +368,17 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("img", { name: "损耗分解 · 固定硬件负载扫描" })).toBeVisible();
   await expect(page.getByRole("img", { name: "功率因数扫描 · 效率" })).toBeVisible();
+  await page.getByRole("tab", { name: "硬件总览", exact: true }).click();
+  await expect(page.getByRole("img", { name: "硬件体积分解图" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "集成硬件 2D 设计图" })).toBeVisible();
+  const hardwareComponents = page.locator(".hardware-component-list");
+  await expect(hardwareComponents).toContainText("C3M0065090D");
+  await expect(hardwareComponents).toContainText("CAP-B");
+  await expect(hardwareComponents).toContainText("E42");
+  await page.getByRole("tab", { name: "3D", exact: true }).click();
+  await expect(page.getByRole("img", { name: "集成硬件 3D 设计图" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("failed complete job shows saved results and resumes same job", async ({ page }) => {
@@ -555,9 +575,12 @@ test("catalog connection error is recoverable", async ({ page }) => {
 });
 
 test("login stores only the bearer session and logout clears prior user workspace", async ({ page }) => {
-  await page.addInitScript(({ id }) =>
-    localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id, draft: { pout: "999" } })), { id });
+  await page.addInitScript(({ id }) => {
+    sessionStorage.setItem("pe-claw-session-v1", "expired-token");
+    localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id, draft: { pout: "999" } }));
+  }, { id });
   await page.route("**/api/v1/topologies", (route) => route.fulfill({ json: catalog }));
+  await page.route("**/api/v1/auth/session", (route) => route.fulfill({ status: 401, json: { detail: "Session is invalid or expired" } }));
   await page.route("**/api/v1/auth/login", async (route) => {
     expect(route.request().postDataJSON()).toEqual({ username: "student", password: "valid-password" });
     await route.fulfill({ json: { schema_version: "1.0", access_token: "fresh-token", token_type: "bearer", expires_at: "2026-12-01T00:00:00Z", user: { user_id: "test-user", username: "student", role: "user" } } });
@@ -571,6 +594,7 @@ test("login stores only the bearer session and logout clears prior user workspac
   await page.getByLabel("密码").fill("valid-password");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("banner")).toContainText("student");
+  await expect(page.getByRole("heading", { name: "选择转换器分类", exact: true })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("pe-claw-session-v1"))).toBe("fresh-token");
   expect(await page.evaluate(() => localStorage.getItem("pe-claw-web-v1"))).not.toContain("999");
   await page.getByRole("button", { name: "退出", exact: true }).click();

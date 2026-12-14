@@ -6,6 +6,8 @@
 
 要求 Node.js 22.12+、Python 3.11+（现有 Web schema 使用 StrEnum）、Redis 4/5 或 Redis on Windows 3.0，以及与 API 使用同一数据库/文件目录的 Celery Worker。本项目当前没有登录鉴权，开发服务只绑定 localhost。Redis on Windows 3.0 使用项目锁定的 `redis-py<5` 依赖。
 
+Windows 可在仓库根目录双击 `run_web.bat` 一键启动 API、Redis（已安装时）、Celery Worker、独立恢复循环和前端；健康检查通过后会自动打开浏览器。脚本会复用已运行的服务；首次运行缺少前端 `node_modules` 时会按锁文件执行 `npm ci`。需要先安装 Python 3.11+、Node.js 22.12+ 和 Redis/Memurai，并在仓库中安装 Python 依赖。各服务日志显示在单独窗口，使用时不要关闭。
+
 在仓库根目录安装 Python 依赖：
 
 ```powershell
@@ -54,6 +56,7 @@ npm run dev
 - 语言偏好独立保存在当前站点的 localStorage（`pe-claw-language-v1`），刷新和重新登录后沿用，并同步到同源的其他标签页。存储不可用时仍可在当前页面切换。
 - 切换保留表单草稿、确认页、运行任务、当前结果标签和筛选条件，不会重新提交计算。字段标识、提交值、数值、单位、器件型号、报告字段路径、来源和下载文件内容保留原始工程契约。后端自由文本警告及未识别的信息保留原文；常见界面和认证错误提供中英文显示。
 - 管理员登录后点击右上角“管理 / Administration”进入用户与审计管理；普通用户没有此入口。
+- 登录或注册成功后默认进入 Categories（转换器分类）首页；通过 URL 任务编号恢复时仍直接打开对应任务。
 
 ### 白天与夜间模式
 
@@ -79,6 +82,7 @@ npm run dev
 - Waveforms 在报告缺少时域采样时只显示统计或未提供状态；不会从统计量构造波形。Efficiency 在报告确实含负载扫描点时绘制曲线。
 - 完整任务在后端选择硬件后刷新运行点并执行效率扫描；某阶段 blocked/unavailable 时展示原因和警告，不绘制旧数据。
 - Files 提供同一任务的 JSON 报告、可用阶段 CSV、真实波形和效率 PNG。CSV 普通分区列为 parameter/value/unit/source；波形采样 CSV 按 time_s、inductor_current_a 等带单位列名导出，不从统计量推算采样。
+- 结果标签顺序与 Tkinter 设计工具一致：Summary、Waveforms、Stress、Devices、Capacitor PF、Capacitors、Inductor PF、Inductor、Magnetic、Loss、Thermal、Geometry、Efficiency、Hardware Overview；Web 专属 Files 位于最后。Hardware Overview 使用公开的已选器件、电容代表项和磁件几何生成体积分解及 2D/3D 工程概览；未知封装尺寸标为示意尺寸，不表示 PCB 布局。
 - 下载清单包含 id/name/media_type/size/sha256/schema_version/stage/download_url。结果 JSON 包含其他文件的清单，自身校验和仅保存在 API 清单中，避免自引用；GET result 与下载报告的 summary 一致。
 - 下载只解析固定 artifact ID，不使用客户端路径或递归暴露内部 Pipeline 目录。过期任务、未登记文件和校验不一致文件返回 404。旧任务仅保留已有下载，需新任务才能生成新增文件。用户归属鉴权尚待生产认证阶段。
 - 表单编辑后仍显示带任务编号的原结果，直到新的请求成功提交。结果中的 request 表格为计算时实际输入。
