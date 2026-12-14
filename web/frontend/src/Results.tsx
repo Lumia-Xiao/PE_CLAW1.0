@@ -564,10 +564,9 @@ export default function Results({
   const candidate =
     summary && object(summary.candidate) ? summary.candidate : {};
   return (
-    <section className="results panel" aria-label={tr("设计结果")}>
+    <section className={`results panel${result ? "" : " results-awaiting"}`} aria-label={tr("设计结果")}>
       <div className="panel-head">
         <div>
-          <span className="eyebrow">{tr("DESIGN RESULTS")}</span>
           <h2>{tr("设计结果")}</h2>
         </div>
         <span className="tag">{result ? tr("已加载") : tr("等待设计")}</span>
@@ -596,8 +595,8 @@ export default function Results({
           {tr(chinese)}
         </h3>
         {!result ? (
-          <div className="empty">
-            <span className="empty-mark">∿</span>
+          <div className="empty result-placeholder">
+            <span className="result-signal" aria-hidden="true">∿</span>
             <h3>{tr("从一次设计开始")}</h3>
             <p>{tr("填写左侧参数并运行设计。结果、警告与文件将在这里显示。")}</p>
           </div>

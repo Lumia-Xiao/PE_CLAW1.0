@@ -70,6 +70,35 @@ async function reviewAndConfirm(page: Page) {
     .getByRole("button", { name: "确认并运行完整设计", exact: true })
     .click();
 }
+
+test("design home navigates by keyboard and fits the dark mobile layout", async ({ page }, info) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveAccessibleName("电力电子设计工作台");
+  const categories = page.getByRole("region", { name: "转换器分类" });
+  await expect(categories.getByRole("button")).toHaveCount(catalog.categories.length);
+  await page.screenshot({ path: info.outputPath("design-home-desktop.png"), fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: info.outputPath("design-home-dark-mobile.png"), fullPage: true });
+
+  const browse = page.getByRole("link", { name: "选择转换器分类", exact: true });
+  await browse.focus();
+  await page.keyboard.press("Enter");
+  await expect(categories.getByRole("heading", { name: "转换器分类" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const dc = categories.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-DC", exact: true }) });
+  await expect(dc).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("DC-DC");
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test("submit, poll, render real Buck fixture, navigate tabs and download", async ({
   page,
 }, info) => {
@@ -570,7 +599,7 @@ test("catalog connection error is recoverable", async ({ page }) => {
   await setup(page);
   await page.getByRole("button", { name: "重新连接" }).click();
   await expect(
-    page.getByRole("heading", { name: "选择转换器分类" }),
+    page.getByRole("heading", { name: "电力电子设计工作台" }),
   ).toBeVisible();
 });
 
@@ -594,7 +623,7 @@ test("login stores only the bearer session and logout clears prior user workspac
   await page.getByLabel("密码").fill("valid-password");
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("banner")).toContainText("student");
-  await expect(page.getByRole("heading", { name: "选择转换器分类", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "电力电子设计工作台", exact: true })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("pe-claw-session-v1"))).toBe("fresh-token");
   expect(await page.evaluate(() => localStorage.getItem("pe-claw-web-v1"))).not.toContain("999");
   await page.getByRole("button", { name: "退出", exact: true }).click();

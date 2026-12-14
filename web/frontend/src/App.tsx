@@ -26,6 +26,7 @@ import Results from "./Results";
 import { LanguageSwitcher, messageText, stageText, t as tr, useLanguage } from "./i18n";
 import { formatDateTime, useTimeZone } from "./dateTime";
 import { ThemeSwitcher } from "./theme";
+import { CategorySignal, CircuitBoardArt } from "./WorkspaceArt";
 
 const storageKey = "pe-claw-web-v1";
 type Saved = { jobId?: string; draft?: Record<string, string> };
@@ -102,6 +103,8 @@ export default function App() {
     string,
     string
   > | null>(null);
+  const workspacePage = useRef<HTMLElement>(null);
+  const confirmationTitle = useRef<HTMLHeadingElement>(null);
   const [recoverId, setRecoverId] = useState("");
   const submissionLock = useRef(false);
   const observedJobTopology = useRef("");
@@ -184,6 +187,16 @@ export default function App() {
       });
     return () => controller.abort();
   }, [catalogRetry]);
+  useEffect(() => {
+    if (!workspacePage.current) return;
+    workspacePage.current.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [page]);
+  useEffect(() => {
+    if (!confirmation) return;
+    confirmationTitle.current?.focus({ preventScroll: true });
+    confirmationTitle.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [confirmation]);
   useEffect(() => {
     save({ jobId, draft });
     const url = new URL(window.location.href);
@@ -760,23 +773,19 @@ export default function App() {
         <div className="header-right">
           <ThemeSwitcher />
           <LanguageSwitcher />
-          <span className="dot" /> {signedInAs}
+          <span className="session-name"><span className="dot" aria-hidden="true" />{signedInAs}</span>
           <button className="logout" onClick={() => setPage("account")}>{tr("账户")}</button>
           {signedInUser?.role === "admin" && <button className="logout" onClick={() => setPage("admin")}>{tr("管理")}</button>}
           <button className="logout" onClick={() => void signOut()}>{tr("退出")}</button>
-          <span className="version">WEB · 0.1</span>
         </div>
       </header>
       <nav className="navigation" aria-label={tr("工作区导航")}>
-        <button onClick={() => setPage("categories")}>{tr("Categories")}</button>
-        <span>/</span>
-        <button disabled={!category} onClick={() => setPage("topologies")}>{tr("Topologies")}</button>
-        <span>/</span>
+        <button aria-current={page === "categories" ? "page" : undefined} onClick={() => setPage("categories")}>{tr("Categories")}</button>
+        <button aria-current={page === "topologies" ? "page" : undefined} disabled={!category} onClick={() => setPage("topologies")}>{tr("Topologies")}</button>
         <span className="breadcrumb">
-          {tr(catalog?.categories.find((c) => c.id === category)?.name || "选择转换器分类")}
-          {page === "workspace" && ` → ${tr(topology?.name || "Buck")}`}
+          {page === "workspace" && tr(topology?.name || "Buck")}
         </span>
-        <button onClick={() => setPage("history")}>{tr("我的任务")}</button>
+        <button aria-current={page === "history" ? "page" : undefined} onClick={() => setPage("history")}>{tr("我的任务")}</button>
         {jobId && (
           <button
             className="return-task"
@@ -788,7 +797,7 @@ export default function App() {
           >{tr("当前任务")}</button>
         )}
       </nav>
-      <main key={page} className={`app-main page-${page}`}>
+      <main key={page} ref={workspacePage} tabIndex={-1} className={`app-main page-${page}`}>
         {catalogError ? (
           <div className="panel service-error" role="alert">
             <h2>{tr("设计服务暂不可用")}</h2>
@@ -799,28 +808,30 @@ export default function App() {
           <p role="status" className="loading">{tr("正在读取转换器与参数配置…")}</p>
         ) : page === "categories" ? (
           <>
-            <div className="page-title">
-              <span className="eyebrow">{tr("01 / CONVERTER CATEGORY")}</span>
-              <h1>{tr("选择转换器分类")}</h1>
-              <p>{tr("从输入与输出类型开始，进入你的设计工作区。")}</p>
-            </div>
-            <div className="category-grid">
-              {catalog.categories.map((c) => (
-                <button
-                  key={c.id}
-                  className="category-card"
-                  onClick={() => selectCategory(c.id)}
-                >
-                  <span className="category-symbol">
-                    {c.id.toUpperCase().replace("_", " → ")}
-                  </span>
-                  <h2>{tr(c.name)}</h2>
-                  <p>{tr(c.description)}</p>
-                  <span className="card-link">{tr("查看拓扑")} <span>↗</span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <section className="design-hero" aria-labelledby="design-home-title">
+              <CircuitBoardArt />
+              <div className="hero-copy">
+                <h1 id="design-home-title" aria-label={tr("电力电子设计工作台")}>
+                  <span>{tr("电力电子")}</span>
+                  <span>{tr("设计工作台")}</span>
+                </h1>
+                <p>{tr("从拓扑与器件选型，到波形、热与效率分析。")}</p>
+                <a className="hero-action" href="#converter-categories">{tr("选择转换器分类")} <span aria-hidden="true">↓</span></a>
+              </div>
+            </section>
+            <section className="converter-section" aria-labelledby="converter-categories">
+              <h2 id="converter-categories" tabIndex={-1}>{tr("转换器分类")}</h2>
+              <div className="category-grid">
+                {catalog.categories.map((c) => (
+                  <button key={c.id} className="category-card" onClick={() => selectCategory(c.id)}>
+                    <CategorySignal category={c.id} />
+                    <h3>{tr(c.name)}</h3>
+                    <p>{tr(c.description)}</p>
+                    <span className="card-link">{tr("查看拓扑")} <span aria-hidden="true">↗</span></span>
+                  </button>
+                ))}
+              </div>
+            </section>
             <form
               className="recover panel"
               onSubmit={(e) => {
@@ -851,10 +862,10 @@ export default function App() {
           </>
         ) : page === "topologies" ? (
           <>
-            <div className="page-title">
-              <span className="eyebrow">{tr("02 / TOPOLOGY")}</span>
+            <div className="page-title topology-title">
+              <span className="eyebrow">{tr("拓扑列表")}</span>
               <h1>{tr(catalog.categories.find((c) => c.id === category)?.name)}</h1>
-              <p>{tr("选择拓扑。所有已注册设计表单均通过同一 Web 输入契约运行。")}</p>
+              <p>{tr(catalog.categories.find((c) => c.id === category)?.description)}</p>
             </div>
             <div className="topology-grid">
               {catalog.topologies
@@ -870,11 +881,7 @@ export default function App() {
                       {t.web_enabled ? tr("可开始设计") : tr("尚未实现")}
                     </span>
                     <h2>{tr(t.name)}</h2>
-                    <p>
-                      {t.web_enabled
-                        ? tr("电气参数 · 器件选择 · 结构化报告")
-                        : tr("此拓扑尚未实现。")}
-                    </p>
+                    {t.web_enabled && <span className="topology-arrow" aria-hidden="true">↗</span>}
                   </button>
                 ))}
             </div>
@@ -982,10 +989,10 @@ export default function App() {
           <>
             <div className="workspace-title">
               <div>
-                <span className="eyebrow">{tr("03 / DESIGN WORKSPACE")}</span>
+                <span className="eyebrow">{tr("设计工作台")}</span>
                 <h1>{tr(topology?.name)}</h1>
               </div>
-              <span className="tag ready">{category.toUpperCase().replace("_", "-")}</span>
+              <span className="workspace-category">{category.toUpperCase().replace("_", " → ")}</span>
             </div>
             <div className="workspace">
               <aside>
@@ -993,8 +1000,7 @@ export default function App() {
                   <section className="panel confirmation-panel" aria-labelledby="confirmation-title">
                     <div className="panel-head">
                       <div>
-                        <span className="eyebrow">{tr("DESIGN CONFIRMATION")}</span>
-                        <h2 id="confirmation-title">{tr("确认完整设计")}</h2>
+                      <h2 id="confirmation-title" ref={confirmationTitle} tabIndex={-1}>{tr("确认完整设计")}</h2>
                       </div>
                       <span className="tag ready">{tr("准备提交")}</span>
                     </div>
@@ -1033,7 +1039,6 @@ export default function App() {
                 <form className="panel input-panel" onSubmit={review}>
                   <div className="panel-head">
                     <div>
-                      <span className="eyebrow">{tr("DESIGN INPUTS")}</span>
                       <h2>{tr("设计参数")}</h2>
                     </div>
                     <button
@@ -1175,6 +1180,17 @@ export default function App() {
                     )}
                   </section>
                 )}
+                {result && result.warnings.length > 0 && (
+                  <details className="warnings panel">
+                    <summary>{tr("设计提示与警告（{0}）", result.warnings.length)}</summary>
+                    <ul>
+                      {result.warnings.map((w, i) => (
+                        <li key={i}>{messageText(w)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                <Results key={jobId} result={result?.job_id === jobId ? result : null} artifacts={result?.job_id === jobId ? artifacts : []} />
                 {job?.status === "succeeded" && result && (
                   <section className="panel stage-actions" aria-labelledby="stage-actions-title">
                     <div className="panel-head">
@@ -1250,18 +1266,6 @@ export default function App() {
                     {operatingError && <div className="error" role="alert">{messageText(operatingError)}</div>}
                   </section>
                 )}
-                {result && result.warnings.length > 0 && (
-                  <details className="warnings panel">
-                    <summary>{tr("设计提示与警告（{0}）", result.warnings.length)}
-                    </summary>
-                    <ul>
-                      {result.warnings.map((w, i) => (
-                        <li key={i}>{messageText(w)}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                <Results key={jobId} result={result?.job_id === jobId ? result : null} artifacts={result?.job_id === jobId ? artifacts : []} />
               </div>
             </div>
           </>

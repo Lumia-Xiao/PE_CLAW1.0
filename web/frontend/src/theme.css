@@ -362,6 +362,7 @@ html[data-theme="dark"] .language-switcher option { color: #e4f4f1; background: 
   .app-main::before { display: none; }
   .page-title { margin-bottom: 25px; }
   .category-card { min-height: 218px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace aside { position: static; }
   .login-panel { padding: 28px 22px; }
   .tabs { padding-inline: 8px; }
