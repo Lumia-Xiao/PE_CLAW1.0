@@ -338,6 +338,84 @@ test("runs an independent fixed-hardware efficiency action", async ({ page }) =>
   await expect(page.getByRole("img", { name: "效率与负载曲线" })).toBeVisible();
 });
 
+test("shows topology-specific roles, thermal checks and statistics without synthesized samples", async ({ page }) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, topology: "three_phase_three_level_npc_inverter", summary: {
+      ...result.summary,
+      topology: { display_name: "NPC" },
+      waveform: { available: true, series: { inductor_current: {
+        rms: { value: 4.3, unit: "A", source: "topology.waveform_post_processing" },
+      } } },
+      thermal: { available: true, status: "fail", npc_semiconductor: { scenarios: [
+        { label: "NPC test", passed: false, minimum_junction_margin: { value: -3, unit: "degC", source: "thermal.npc.scenario" } },
+      ] } },
+    },
+  } }));
+  await page.goto("/?job=" + id);
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByRole("table", { name: "半导体应力" })).toContainText("NPC 箝位二极管");
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
+  await expect(panel.getByRole("table", { name: "波形统计" })).toContainText("4.3 A");
+  await expect(panel.getByRole("img")).toHaveCount(0);
+  await page.getByRole("tab", { name: "磁件 Pareto", exact: true }).click();
+  await expect(panel).toContainText("报告未提供候选点。");
+  await page.getByRole("tab", { name: "热分析", exact: true }).click();
+  await expect(panel.getByRole("table", { name: "NPC 热工况" })).toContainText("-3 degC");
+  await expect(panel.getByRole("table", { name: "NPC 热工况" })).toContainText("false");
+});
+
+test("separates design and waveform readbacks, preserves gaps and plots every aligned channel", async ({ page }, info) => {
+  await setup(page);
+  const quantity = (value: number | null, unit: string) => ({ value, unit, source: "topology.waveform" });
+  const samples = {
+    time_s: [0, 0.000005, 0.00001], inductor_current_a: [9, 11, 9],
+    switch_node_voltage_v: [0, 48, 0], capacitor_current_a: [-1, 1, -1],
+    output_voltage_v: [12, 12.1, 12], switch_current_a: [0, 11, 0], diode_current_a: [9, 0, 9],
+    input_source_current_a: [0, 11, 0], inductor_voltage_v: [-12, 36, -12], gate_s4: [1, 0, 1],
+    gate_s2: [1, 0],
+  };
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, summary: {
+      ...result.summary,
+      operating_point: { available: true, input_voltage: quantity(42, "V"), load_ratio: quantity(0, "p.u.") },
+      waveform: { available: true, operating: { duty: quantity(0.29, "ratio") }, samples },
+      efficiency_sweep: { available: true, points: [0.91, null, 0.93, 0.94].map((v, i) => ({
+        load_ratio: quantity((i+1)/4, "p.u."), efficiency: quantity(v, "ratio"),
+      })) },
+    },
+  } }));
+  await page.goto("/?job=" + id);
+  const report = page.getByRole("tabpanel");
+  await expect(report.locator(".report-identity")).toContainText(result.topology);
+  await expect(report.locator(".readout-grid")).toContainText("0 p.u.");
+  await expect(report.locator(".readout-grid")).toContainText("0.25 ratio");
+  await expect(report.locator(".readout-grid")).toContainText("0.29 ratio");
+  await expect(report.getByRole("table", { name: "半导体应力" })).toContainText("11.48 A");
+  await expect(report.getByRole("cell", { name: "candidate.inductance" }).locator("..")).toContainText("candidate.synthesis");
+  await page.locator(".results").screenshot({ path: info.outputPath("readouts.png") });
+  await page.getByRole("tab", { name: "波形", exact: true }).click();
+  const wave = report.getByRole("img", { name: "多通道工作点波形" });
+  await expect(wave.locator("path")).toHaveCount(9);
+  await expect(wave).toContainText("Gate S4");
+  await expect(wave).not.toContainText("Gate S2");
+  await report.getByRole("slider").press("ArrowRight");
+  await expect(wave.locator(".wave-value").nth(1)).toHaveText("11");
+  await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
+  await expect(report.getByRole("slider", { name: "Sample cursor" })).toHaveValue("1");
+  await page.locator(".results").screenshot({ path: info.outputPath("waveforms.png") });
+  await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
+  await expect(report.locator(".report-plot line:not(.plot-grid)")).toHaveCount(1);
+  await expect(report.getByRole("table", { name: "Load sweep" })).toContainText("0.94 ratio");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(report.getByRole("columnheader", { name: "Efficiency", exact: true })).toBeVisible();
+  await page.locator(".results").screenshot({ path: info.outputPath("efficiency-mobile.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("renders Web equivalents for specialized Tkinter result pages", async ({ page }) => {
   await setup(page);
   await page.addInitScript(({ id }) => localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id })), { id });
@@ -390,10 +468,19 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   await page.getByRole("tab", { name: "电容 Pareto", exact: true }).click();
   await expect(page.getByRole("img", { name: "输入电容 Pareto · 体积/损耗" })).toBeVisible();
   await expect(page.getByRole("img", { name: "输出电容 Pareto · 体积/损耗" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "输入电容 · 候选对比" })).toContainText("CAP-A");
+  await page.getByRole("tab", { name: "电容", exact: true }).click();
+  await expect(page.getByRole("table", { name: "输出电容 · 代表方案" })).toContainText("CAP-D");
+  await page.getByRole("tab", { name: "半导体", exact: true }).click();
+  await expect(page.getByRole("table", { name: "已选器件" })).toContainText("C3M0065090D");
   await page.getByRole("tab", { name: "磁件 Pareto", exact: true }).click();
+  await expect(page.locator(".comparison .highlight")).toContainText("L-B");
   await expect(page.getByRole("img", { name: "磁件候选比较 · 体积/损耗" })).toBeVisible();
   await page.getByRole("tab", { name: "电感综合", exact: true }).click();
   await expect(page.getByRole("img", { name: "磁件 2D/3D 几何比较" })).toBeVisible();
+  await page.getByRole("tab", { name: "3D", exact: true }).click();
+  await expect(page.locator(".geometry-grid polygon")).toHaveCount(2);
+  await expect(page.locator(".geometry-grid")).toContainText("46 × 39 × 22 mm");
   await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("img", { name: "损耗分解 · 固定硬件负载扫描" })).toBeVisible();
   await expect(page.getByRole("img", { name: "功率因数扫描 · 效率" })).toBeVisible();
