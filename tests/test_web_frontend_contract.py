@@ -454,6 +454,40 @@ def test_public_summary_exposes_specialized_web_view_data_without_paths():
             design_requirements={'target_inductance_h': 100e-6},
         ),
         geometry=SimpleNamespace(targets=[SimpleNamespace(layout=layout)]),
+        semiconductor_geometry=SimpleNamespace(
+            summary='Package and heatsink dimensions.',
+            recommended_scheme_id='single',
+            layout=None,
+            targets=[SimpleNamespace(
+                scheme_id='single', label='Single Device', parallel_count=1,
+                part_number='SW-1', package='TO-247',
+                sink_model_label='Example sink', sink_volume_cm3=3.0,
+                estimated_sink_dims_mm=(35.0, 18.0, 22.0),
+                error_message=None,
+                layout=SimpleNamespace(
+                    package='TO-247', package_style='through_hole', package_family='TO',
+                    package_body_width_mm=15.0, package_body_height_mm=20.0,
+                    package_body_thickness_mm=5.0, package_tab_width_mm=10.0,
+                    package_tab_height_mm=12.0, package_hole_diameter_mm=3.2,
+                    lead_pitch_mm=5.45, lead_width_mm=0.8, lead_length_mm=15.0,
+                    sink_width_mm=35.0, sink_height_mm=18.0, sink_depth_mm=22.0,
+                    sink_fin_count=6,
+                ),
+                role_layouts=(SimpleNamespace(
+                    role_name='main_switch', role_label='Main switch',
+                    part_number='SW-1', package='TO-247', total_physical_device_count=2,
+                    layout=SimpleNamespace(
+                        package='TO-247', package_style='through_hole', package_family='TO',
+                        package_body_width_mm=15.0, package_body_height_mm=20.0,
+                        package_body_thickness_mm=5.0, package_tab_width_mm=10.0,
+                        package_tab_height_mm=12.0, package_hole_diameter_mm=3.2,
+                        lead_pitch_mm=5.45, lead_width_mm=0.8, lead_length_mm=15.0,
+                        sink_width_mm=35.0, sink_height_mm=18.0, sink_depth_mm=22.0,
+                        sink_fin_count=6, renderer_template_id='internal-template',
+                    ),
+                ),),
+            )],
+        ),
         efficiency_sweep=None,
     )
     summary = {
@@ -472,6 +506,11 @@ def test_public_summary_exposes_specialized_web_view_data_without_paths():
     assert exposed['magnetic']['candidate_comparison'][0]['design_id'] == 'L-1'
     assert exposed['geometry']['targets'][0]['layout']['overall_width_mm'] == 34.0
     assert 'artifact_paths' not in exposed['geometry']['targets'][0]
+    package_view = exposed['semiconductor_geometry']
+    assert package_view['targets'][0]['roles'][0]['layout']['package_body_width_mm'] == 15.0
+    assert package_view['targets'][0]['estimated_sink_dims_mm'] == [35.0, 18.0, 22.0]
+    assert 'renderer_template_id' not in str(package_view)
+    assert 'artifact_paths' not in str(package_view)
 
 
 def test_retry_http_and_partial_result(api, monkeypatch):

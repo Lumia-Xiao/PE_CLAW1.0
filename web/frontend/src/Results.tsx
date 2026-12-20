@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { artifactBlob, safeDownload, type Artifact, type Json, type Result } from "./api";
 import { messageText, stageText, t as tr, useLanguage } from "./i18n";
-import { available, fields, format, number, object, reading, records } from "./reportValues";
-import { DesignSummary, roleLabel, StageReadout } from "./ResultReadouts";
+import { available, fields, format, number, object } from "./reportValues";
+import { DesignSummary, StageReadout } from "./ResultReadouts";
 import { EfficiencySpecialized, Pareto, WaveformChannels } from "./ResultCharts";
+import { GeometryComparison, magneticDimensions, SemiconductorGeometry } from "./GeometryViews";
+import { DimensionDrawing, type View } from "./DimensionDrawing";
 
 function ArtifactDownload({ artifact }: { artifact: Artifact }) {
   const [busy, setBusy] = useState(false);
@@ -120,53 +122,6 @@ function DataTable({ value }: { value: Json }) {
     </>
   );
 }
-function GeometryComparison({ data }: { data: Json }) {
-  const [mode, setMode] = useState("2D");
-  if (!available(data)) return null;
-  const order = ["min_volume", "min_loss", "recommended"];
-  const targets = records(data.targets).sort((a, b) => order.indexOf(String(a.role)) - order.indexOf(String(b.role)));
-  if (!targets.length) return null;
-  const boxes = targets.map(target => {
-    const layout = fields(target.layout);
-    const w = number(layout.overall_width_mm), h = number(layout.overall_height_mm), d = number(layout.overall_depth_mm);
-    const dx = mode === "3D" && d ? d * 0.36 : 0;
-    return { target, layout, w, h, d, dx };
-  });
-  const scale = Math.min(160 / Math.max(1, ...boxes.map(b => (b.w ?? 0) + b.dx)),
-    115 / Math.max(1, ...boxes.map(b => (b.h ?? 0) + b.dx)));
-  return <figure className="chart geometry-comparison">
-    <div className="hardware-figure-head">
-      <figcaption>{tr("磁件外形尺寸对比 · 同一比例")}</figcaption>
-      <div className="mini-tabs" role="tablist" aria-label={tr("几何")}>
-        {["2D", "3D"].map(view => <button key={view} role="tab" aria-selected={mode === view}
-          onClick={() => setMode(view)}>{view}</button>)}
-      </div>
-    </div>
-    <div className="geometry-grid" role="img" aria-label={tr("磁件 2D/3D 几何比较")}>
-      {boxes.map(({ target, layout, w, h, d, dx }, index) => <div key={index}>
-        <strong>{roleLabel(String(target.role || target.label))}</strong>
-        {w && h && w > 0 && h > 0 && (mode === "2D" || (d && d > 0)) ?
-          <svg viewBox="0 0 180 140">
-            <g transform={`translate(${90-(w+dx)*scale/2} 128) scale(${scale})`}>
-              {dx > 0 && <>
-                <polygon points={`0,${-h} ${dx},${-h-dx} ${w+dx},${-h-dx} ${w},${-h}`} fill="#83acd5" />
-                <polygon points={`${w},0 ${w+dx},${-dx} ${w+dx},${-h-dx} ${w},${-h}`} fill="#355987" />
-              </>}
-              <rect y={-h} width={w} height={h} fill="#5086c6" fillOpacity=".42" stroke="var(--signal)" vectorEffect="non-scaling-stroke" />
-            </g>
-          </svg> : <p>{tr("尺寸未提供")}</p>}
-        <small>{reading(layout.core_name)} · {reading(layout.turns)} {tr("turns")}</small>
-        <small>{reading(w)} × {reading(h)} × {reading(d)} mm</small>
-        <small>{reading(target.volume)} · {reading(target.loss)}</small>
-        <small>{reading(target.design_id)}</small>
-        {target.duplicate_of && <small>{tr("同 {0}", roleLabel(String(target.duplicate_of)))}</small>}
-        {target.error && <small>{String(target.error)}</small>}
-        {layout.warning && <small>{String(layout.warning)}</small>}
-      </div>)}
-    </div>
-  </figure>;
-}
-
 type HardwareVisual = {
   id: string;
   label: string;
@@ -260,9 +215,7 @@ function buildHardwareVisuals(summary: Record<string, Json>): HardwareVisual[] {
     selectedDesignId && target.design_id === selectedDesignId,
   ) ?? targets.find((target) => String(target.role).toLowerCase() === "recommended") ?? targets[0];
   const layout = selectedTarget && object(selectedTarget.layout) ? selectedTarget.layout : undefined;
-  const width = layout ? number(layout.overall_width_mm) ?? number(layout.outer_width_mm) : undefined;
-  const height = layout ? number(layout.overall_height_mm) ?? number(layout.outer_height_mm) : undefined;
-  const depth = layout ? number(layout.overall_depth_mm) ?? number(layout.outer_depth_mm) : undefined;
+  const { width, height, depth } = magneticDimensions(fields(layout)) ?? {};
   const magnetic = object(summary.magnetic) ? summary.magnetic : {};
   const magneticId = selectedDesignId || firstText(magnetic, ["selected_design_id"]);
   if (layout || magneticId) {
@@ -317,51 +270,20 @@ function HardwareVolumeBreakdown({ visuals }: { visuals: HardwareVisual[] }) {
 }
 
 function HardwareAssembly({ visuals }: { visuals: HardwareVisual[] }) {
-  const [mode, setMode] = useState<"2d" | "3d">("2d");
-  const maxWidth = Math.max(...visuals.map((visual) => visual.widthMm ?? 45), 1);
-  const maxHeight = Math.max(...visuals.map((visual) => visual.heightMm ?? 30), 1);
-  const slot = 680 / Math.max(visuals.length, 1);
-  const boxes = visuals.map((visual, index) => {
-    const width = 58 + ((visual.widthMm ?? maxWidth * .48) / maxWidth) * Math.min(118, slot - 35);
-    const height = 42 + ((visual.heightMm ?? maxHeight * .45) / maxHeight) * 82;
-    return { ...visual, x: 40 + index * slot + (slot - width) / 2, y: 218 - height, width, height };
-  });
+  const [mode, setMode] = useState<View>("2D");
   return <figure className="hardware-assembly chart">
     <div className="hardware-figure-head">
       <figcaption>{tr("集成硬件设计概览")}</figcaption>
       <div className="mini-tabs" role="tablist" aria-label={tr("硬件设计图视图")}>
-        {(["2d", "3d"] as const).map((view) => <button key={view} role="tab"
+        {(["2D", "3D"] as const).map((view) => <button key={view} role="tab"
           aria-selected={mode === view} onClick={() => setMode(view)}>{view.toUpperCase()}</button>)}
       </div>
     </div>
-    <svg viewBox="0 0 760 285" role="img" aria-label={tr("集成硬件 {0} 设计图", mode.toUpperCase())}>
-      <defs>
-        <pattern id="hardware-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M24 0H0V24" fill="none" stroke="currentColor" strokeOpacity=".08" />
-        </pattern>
-      </defs>
-      <rect x="1" y="1" width="758" height="252" rx="12" fill="url(#hardware-grid)" stroke="currentColor" strokeOpacity=".12" />
-      <line x1="34" x2="726" y1="219" y2="219" stroke="currentColor" strokeOpacity=".28" />
-      {boxes.map((box) => mode === "2d" ? <g key={box.id}>
-        <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="5" fill={box.color} fillOpacity=".26" stroke={box.color} strokeWidth="2" />
-        <line x1={box.x} x2={box.x + box.width} y1={box.y + box.height + 8} y2={box.y + box.height + 8} stroke={box.color} />
-        <text x={box.x + box.width / 2} y={box.y + box.height / 2} textAnchor="middle" className="assembly-label">{box.label}</text>
-        <text x={box.x + box.width / 2} y="243" textAnchor="middle" className="assembly-dim">
-          {box.dimensioned ? `${format(box.widthMm)} × ${format(box.heightMm)} mm` : tr("示意尺寸")}
-        </text>
-      </g> : <g key={box.id}>
-        <polygon points={`${box.x},${box.y} ${box.x + 16},${box.y - 13} ${box.x + box.width + 16},${box.y - 13} ${box.x + box.width},${box.y}`}
-          fill={box.color} fillOpacity=".42" stroke={box.color} />
-        <polygon points={`${box.x + box.width},${box.y} ${box.x + box.width + 16},${box.y - 13} ${box.x + box.width + 16},${box.y + box.height - 13} ${box.x + box.width},${box.y + box.height}`}
-          fill={box.color} fillOpacity=".55" stroke={box.color} />
-        <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="3" fill={box.color} fillOpacity=".24" stroke={box.color} strokeWidth="2" />
-        <text x={box.x + box.width / 2} y={box.y + box.height / 2} textAnchor="middle" className="assembly-label">{box.label}</text>
-        <text x={box.x + box.width / 2} y="243" textAnchor="middle" className="assembly-dim">
-          {box.dimensioned ? `${format(box.widthMm)} × ${format(box.depthMm)} × ${format(box.heightMm)} mm` : tr("示意尺寸")}
-        </text>
-      </g>)}
-      <text x="380" y="275" textAnchor="middle" className="assembly-note">{tr("共享坐标系工程概览 · 非 PCB 布局")}</text>
-    </svg>
+    <DimensionDrawing mode={mode} name={tr("集成硬件 {0} 设计图", mode)} items={visuals.map(visual => ({
+      title: visual.label, color: visual.color, illustrative: !visual.dimensioned,
+      dimensions: { width: visual.widthMm ?? 45, height: visual.heightMm ?? 30, depth: visual.depthMm ?? 12 },
+    }))} />
+    <small>{tr("硬件外形分项示意，非 PCB 布局。")}</small>
     <div className="hardware-component-list">{visuals.map((visual) => <article key={visual.id}>
       <span className="volume-swatch" style={{ background: visual.color }} />
       <div><strong>{visual.label}</strong><small>{visual.detail}</small></div>
@@ -495,11 +417,15 @@ export default function Results({
             </details>
           </>
         ) : unavailable ? (
+          <>
           <div className="empty">
             <h3>{object(value) && value.status === "blocked" ? tr("此阶段被阻塞") : tr("此阶段尚未提供数据")}</h3>
             <p>{object(value) && value.blocked_reason ? messageText(format(value.blocked_reason)) : tr("当前任务没有可用的 {0} 结果。", tr(title))}</p>
             {stageWarnings.map((warning, i) => <p key={i}>{messageText(warning)}</p>)}
           </div>
+          {key === "geometry" && summary?.semiconductor_geometry &&
+            <SemiconductorGeometry data={summary.semiconductor_geometry} />}
+          </>
         ) : (
           <>
             {key === "summary" && <DesignSummary topology={result.topology} summary={result.summary} />}
@@ -508,11 +434,12 @@ export default function Results({
             {key === "inductor_pf" && <Pareto data={data} magnetic />}
             {key === "efficiency_sweep" && <EfficiencySpecialized data={data} />}
             <StageReadout key={key} stage={key} data={data} topology={result.topology} />
-            {key === "inductor" && summary?.geometry && <GeometryComparison data={summary.geometry} />}
-            {key === "geometry" && (records(data.targets).length
-              ? <GeometryComparison data={data} />
-              : <p className="notice">{String(fields(data.metadata).summary || tr("尺寸未提供"))}</p>)}
+            {(key === "inductor" || key === "geometry") && summary?.geometry &&
+              <GeometryComparison data={summary.geometry} />}
+            {(key === "devices" || key === "geometry") && summary?.semiconductor_geometry &&
+              <SemiconductorGeometry data={summary.semiconductor_geometry} />}
             {key === "hardware" && summary && <HardwareOverview summary={summary} />}
+            {key === "hardware" && !summary && <HardwareOverview summary={{}} />}
             {preview && safeDownload(preview.download_url) && <ArtifactImage artifact={preview} alt={tr("{0} · 当前任务计算曲线", tr(title))} />}
             {stageWarnings.map((warning, i) => <p className="notice" key={i}>{messageText(warning)}</p>)}
             <details className="report-fields" key={`fields-${key}`} open={key === "summary" || key === "waveform"}>

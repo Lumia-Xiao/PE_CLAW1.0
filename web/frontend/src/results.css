@@ -149,13 +149,76 @@ html[data-theme="dark"] .workspace .results {
 .wave-cursor b { font: 600 13px Consolas, monospace; }
 .results .wave-value { fill: var(--workspace-accent); font-weight: bold; }
 .plot-scroll { overflow-x: auto; }
-.results .geometry-grid { margin-top: 12px; }
-.results .geometry-grid > div {
-  background: var(--workspace-hover);
-  border-color: var(--workspace-border);
+.geometry-note { margin: 4px 0 12px; color: var(--workspace-muted); font-size: 12px; }
+.results .geometry-grid {
+  margin-top: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
 }
-.results .geometry-grid small { color: var(--workspace-muted); }
-.results .geometry-grid svg { margin-block: 8px; }
+.geometry-grid > .geometry-target {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+  background: var(--workspace-hover);
+}
+.geometry-target > strong { color: var(--workspace-text); font-size: 14px; }
+.semiconductor-geometry h4 { display: flex; align-items: center; gap: 10px; }
+.results .geometry-grid small, .hardware-assembly small { color: var(--workspace-muted); }
+.results .dimension-flat svg, .results .dimension-model svg {
+  background: radial-gradient(var(--workspace-border) .75px, transparent .9px) 50% 50% / 14px 14px var(--workspace-panel);
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+}
+.geometry-grid svg { max-height: 295px; }
+.envelope-2d, .model-top, .model-front, .model-side {
+  fill: color-mix(in srgb, currentColor 24%, var(--workspace-panel));
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.side-view, .model-side { fill: color-mix(in srgb, currentColor 44%, var(--workspace-panel)); }
+.model-top { fill: color-mix(in srgb, currentColor 11%, var(--workspace-panel)); }
+.dimension-extension { fill: none; stroke: var(--workspace-muted); stroke-width: 1; }
+.dimension-line { stroke: var(--signal); stroke-width: 1.4; marker-start: var(--arrow); marker-end: var(--arrow); }
+.dimension-leader { stroke: var(--workspace-muted); stroke-width: 1; stroke-dasharray: 3 2; }
+.model-dimension rect { fill: var(--workspace-panel); stroke: var(--workspace-border); }
+.results .dimension-flat text, .results .dimension-model text {
+  fill: var(--workspace-text);
+  font: 600 14px Consolas, monospace;
+}
+.dimension-model > svg {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -3px;
+}
+.dimension-model > svg:active { cursor: grabbing; }
+.model-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.model-reset { flex: none; padding: 4px 8px; font-size: 11px; }
+.model-hint { font-size: 11px; }
+.results .hardware-overview-grid { grid-template-columns: minmax(0, 1fr); }
+.hardware-assembly svg { min-width: 760px; max-height: 330px; }
+.geometry-meta { width: 100%; margin: auto 0 0; }
+.geometry-meta > div {
+  display: grid;
+  grid-template-columns: minmax(64px, .8fr) minmax(0, 1.6fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--workspace-border);
+  font-size: 11px;
+}
+.geometry-meta dt { color: var(--workspace-muted); }
+.geometry-meta dd { margin: 0; color: var(--workspace-text); text-align: right; overflow-wrap: anywhere; }
 @container (max-width: 825px) {
   .plot-grid-pair { grid-template-columns: minmax(0, 1fr); }
 }

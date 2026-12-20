@@ -416,7 +416,44 @@ test("separates design and waveform readbacks, preserves gaps and plots every al
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test("renders Web equivalents for specialized Tkinter result pages", async ({ page }) => {
+test("compares stacked magnetic envelopes at a shared scale over a full rotation", async ({ page }, info) => {
+  await setup(page);
+  await page.addInitScript(({ id }) => localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id })), { id });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  const targets = ["min_volume", "min_loss", "recommended"].map((role, index) => ({
+    role, design_id: `T21-${index}`, layout: { core_name: "T 21/13.2/11.9", turns: 16,
+      overall_width_mm: 21, overall_height_mm: 13.2, overall_depth_mm: [11.9, 35.7, 23.8][index] },
+  }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, summary: { ...result.summary, geometry: { available: true, targets } },
+  } }));
+  await page.goto("/");
+  await page.getByRole("tab", { name: "几何", exact: true }).click();
+  const view = page.locator(".geometry-comparison");
+  await expect(view.locator(".side-view")).toHaveCount(3);
+  const depths = await view.locator(".side-view").evaluateAll(nodes => nodes.map(n => Number(n.getAttribute("width"))));
+  expect(depths[1]).toBeCloseTo(3 * depths[0]);
+  expect(depths[2]).toBeCloseTo(2 * depths[0]);
+  await view.screenshot({ path: info.outputPath("stacked-2d.png") });
+  await view.getByRole("tab", { name: "3D" }).click();
+  const model = view.getByRole("img", { name: "旋转查看模型" }).nth(1);
+  await expect(model).toContainText("D 35.7 mm");
+  await view.screenshot({ path: info.outputPath("stacked-3d.png") });
+  const face = model.locator(".model-front");
+  const start = await face.getAttribute("points");
+  await model.focus();
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 18; j++) await page.keyboard.press("ArrowDown");
+    const points = await face.getAttribute("points");
+    if (i < 3) expect(points).not.toEqual(start);
+    else expect(points!.split(/[ ,]/).map(Number).map(Math.round))
+      .toEqual(start!.split(/[ ,]/).map(Number).map(Math.round));
+    expect(await model.locator("polygon").evaluateAll(nodes => nodes.every(node =>
+      Array.from((node as SVGPolygonElement).points).every(p => p.x > 0 && p.x < 360 && p.y > 30 && p.y < 250)))).toBe(true);
+  }
+});
+
+test("renders Web equivalents for specialized Tkinter result pages", async ({ page }, info) => {
   await setup(page);
   await page.addInitScript(({ id }) => localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id })), { id });
   await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
@@ -455,6 +492,17 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
       ], pf_points: [
         { power_factor: 0.8, efficiency: 0.9 }, { power_factor: 1, efficiency: 0.94 },
       ] },
+      semiconductor_geometry: { available: true, recommended_scheme_id: "single", targets: [
+        { scheme_id: "single", label: "Selected devices", part_number: "SW-A", package: "TO-247",
+          estimated_sink_dims_mm: [35, 18, 22],
+          roles: [
+            { role: "main_switch", label: "Main switch", part_number: "SW-A", package: "TO-247",
+              layout: { package_body_width_mm: 15, package_body_height_mm: 20,
+                package_body_thickness_mm: 5, package_hole_diameter_mm: 3.2 } },
+            { role: "rectifier_diode", label: "Rectifier diode", part_number: "D-A", package: "DPAK",
+              layout: { package_body_width_mm: 10, package_body_height_mm: 8, package_body_thickness_mm: 4 } },
+          ] },
+      ] },
     },
   } }));
 
@@ -473,26 +521,74 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   await expect(page.getByRole("table", { name: "输出电容 · 代表方案" })).toContainText("CAP-D");
   await page.getByRole("tab", { name: "半导体", exact: true }).click();
   await expect(page.getByRole("table", { name: "已选器件" })).toContainText("C3M0065090D");
+  const packageDrawing = page.locator(".semiconductor-geometry");
+  await expect(packageDrawing).toContainText("15 × 20 × 5 mm");
+  await expect(packageDrawing.getByRole("img", { name: "二维尺寸标注" }).first()).toContainText("W 15 mm");
+  await packageDrawing.screenshot({ path: info.outputPath("dimensioned-device-2d.png") });
+  await packageDrawing.getByRole("tab", { name: "3D", exact: true }).click();
+  const packageModels = packageDrawing.getByRole("img", { name: "旋转查看模型" });
+  const packageModel = packageModels.first();
+  expect(await packageModels.count()).toBe(3);
+  await expect(packageModels.nth(1)).toContainText("T 4 mm");
+  const sinkModel = packageModels.last();
+  await expect(packageModel).toContainText("W 15 mm");
+  await expect(packageModel).toContainText("T 5 mm");
+  await expect(packageModel).toContainText("H 20 mm");
+  await expect(sinkModel).toContainText("W 35 mm");
+  await expect(sinkModel).toContainText("D 22 mm");
+  await expect(sinkModel).toContainText("H 18 mm");
+  await packageModel.scrollIntoViewIfNeeded();
+  const beforeRotation = await packageModel.locator("polygon").first().getAttribute("points");
+  const modelBounds = await packageModel.boundingBox();
+  if (!modelBounds) throw new Error("Package model has no bounds");
+  await packageModel.dragTo(packageModel, {
+    sourcePosition: { x: modelBounds.width/2, y: modelBounds.height/2 },
+    targetPosition: { x: modelBounds.width/2+70, y: modelBounds.height/2+35 },
+  });
+  await expect(packageModel.locator("polygon").first()).not.toHaveAttribute("points", beforeRotation ?? "");
+  await page.screenshot({ path: info.outputPath("dimensioned-device-model.png") });
+  await packageDrawing.getByRole("button", { name: "重置视角", exact: true }).first().click();
+  await expect(packageModel.locator("polygon").first()).toHaveAttribute("points", beforeRotation ?? "");
+  await packageModel.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(packageModel.locator("polygon").first()).not.toHaveAttribute("points", beforeRotation ?? "");
   await page.getByRole("tab", { name: "磁件 Pareto", exact: true }).click();
   await expect(page.locator(".comparison .highlight")).toContainText("L-B");
   await expect(page.getByRole("img", { name: "磁件候选比较 · 体积/损耗" })).toBeVisible();
   await page.getByRole("tab", { name: "电感综合", exact: true }).click();
-  await expect(page.getByRole("img", { name: "磁件 2D/3D 几何比较" })).toBeVisible();
-  await page.getByRole("tab", { name: "3D", exact: true }).click();
-  await expect(page.locator(".geometry-grid polygon")).toHaveCount(2);
-  await expect(page.locator(".geometry-grid")).toContainText("46 × 39 × 22 mm");
+  const geometry = page.locator(".geometry-comparison").first();
+  await expect(geometry.getByRole("img", { name: "二维尺寸标注" })).toBeVisible();
+  await expect(geometry).toContainText("W 46 mm");
+  await expect(geometry).toContainText("H 39 mm");
+  await expect(geometry).toContainText("D 22 mm");
+  await geometry.getByRole("tab", { name: "3D", exact: true }).click();
+  const magneticModel = geometry.getByRole("img", { name: "旋转查看模型" }).first();
+  await expect(magneticModel).toContainText("W 46 mm");
+  await expect(magneticModel).toContainText("D 22 mm");
+  await expect(magneticModel).toContainText("H 39 mm");
+  await expect(geometry.locator(".model-hint")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("dimensioned-magnetic-model.png") });
+  await expect(geometry.locator(".geometry-meta")).toContainText("46 × 39 × 22 mm");
   await page.getByRole("tab", { name: "效率", exact: true }).click();
   await expect(page.getByRole("img", { name: "损耗分解 · 固定硬件负载扫描" })).toBeVisible();
   await expect(page.getByRole("img", { name: "功率因数扫描 · 效率" })).toBeVisible();
   await page.getByRole("tab", { name: "硬件总览", exact: true }).click();
   await expect(page.getByRole("img", { name: "硬件体积分解图" })).toBeVisible();
   await expect(page.getByRole("img", { name: "集成硬件 2D 设计图" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "集成硬件 2D 设计图" })).toContainText("D 22 mm");
   const hardwareComponents = page.locator(".hardware-component-list");
   await expect(hardwareComponents).toContainText("C3M0065090D");
   await expect(hardwareComponents).toContainText("CAP-B");
   await expect(hardwareComponents).toContainText("E42");
   await page.getByRole("tab", { name: "3D", exact: true }).click();
   await expect(page.getByRole("img", { name: "集成硬件 3D 设计图" })).toBeVisible();
+  const assembly = page.getByRole("img", { name: "集成硬件 3D 设计图" });
+  await expect(assembly).toContainText("示意尺寸");
+  await expect(assembly).toContainText("H 39 mm");
+  const overviewFace = assembly.locator(".model-front").last();
+  const original = await overviewFace.getAttribute("points");
+  await assembly.dragTo(assembly, { sourcePosition: { x: 80, y: 80 }, targetPosition: { x: 160, y: 100 } });
+  await expect(overviewFace).not.toHaveAttribute("points", original ?? "");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

@@ -149,6 +149,46 @@ def public_summary(report, summary):
         ):
             if target.layout is not None:
                 public_target["layout"] = _geometry_layout_entry(target.layout)
+    semiconductor = getattr(report, "semiconductor_geometry", None)
+    if semiconductor is not None:
+        summary["semiconductor_geometry"] = {
+            "available": bool(semiconductor.layout or semiconductor.targets),
+            "recommended_scheme_id": semiconductor.recommended_scheme_id,
+            "targets": [
+                {
+                    "scheme_id": target.scheme_id,
+                    "label": target.label,
+                    "part_number": target.part_number,
+                    "package": target.package,
+                    "estimated_sink_dims_mm": (
+                        list(target.estimated_sink_dims_mm)
+                        if target.estimated_sink_dims_mm is not None else None
+                    ),
+                    "layout": (
+                        _semiconductor_layout_entry(target.layout)
+                        if target.layout is not None else None
+                    ),
+                    "roles": [
+                        {
+                            "role": role.role_name,
+                            "label": role.role_label,
+                            "part_number": role.part_number,
+                            "package": role.package,
+                            "layout": (
+                                _semiconductor_layout_entry(role.layout)
+                                if role.layout is not None else None
+                            ),
+                        }
+                        for role in target.role_layouts
+                    ],
+                }
+                for target in semiconductor.targets
+            ],
+            "layout": (
+                _semiconductor_layout_entry(semiconductor.layout)
+                if semiconductor.layout is not None else None
+            ),
+        }
     if report.efficiency_sweep is not None:
         sweep = summary["efficiency_sweep"]
         sweep["available"] = report.efficiency_sweep.status == "available" and bool(report.efficiency_sweep.points)
@@ -224,4 +264,18 @@ def _geometry_layout_entry(layout):
         "gap_mm": layout.gap_mm,
         "dimension_source": layout.geometry_dimension_source,
         "warning": layout.geometry_warning,
+    }
+
+
+def _semiconductor_layout_entry(layout):
+    """Allowlist package and heatsink dimensions for Web engineering views."""
+    return {
+        "package": layout.package,
+        "package_body_width_mm": layout.package_body_width_mm,
+        "package_body_height_mm": layout.package_body_height_mm,
+        "package_body_thickness_mm": layout.package_body_thickness_mm,
+        "package_hole_diameter_mm": layout.package_hole_diameter_mm,
+        "sink_width_mm": layout.sink_width_mm,
+        "sink_height_mm": layout.sink_height_mm,
+        "sink_depth_mm": layout.sink_depth_mm,
     }
