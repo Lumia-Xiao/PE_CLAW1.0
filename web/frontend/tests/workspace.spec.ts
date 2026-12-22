@@ -247,6 +247,52 @@ test("unified task shows blocked reason without plotting stale efficiency", asyn
   await expect(page.getByRole("img", { name: "效率与负载曲线" })).toHaveCount(0);
 });
 
+test("workspace panels keep rounded corners and separate borders at every layout width", async ({ page }, info) => {
+  await setup(page);
+  await page.addInitScript(({ id }) => {
+    localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id }));
+    localStorage.setItem("pe-claw-language-v1", "en");
+  }, { id });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: { ...result, warnings: ["Design warning"] } }));
+  await page.goto("/");
+  await expect(page.locator(".operating-point")).toBeVisible();
+  await expect(page.locator(".output-column > .panel")).toHaveCount(5);
+  for (const width of [1440, 1024, 768, 721, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    if (width === 768) {
+      await page.evaluate(() => localStorage.setItem("pe-claw-theme-v1", "dark"));
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect(page.locator(".operating-point")).toBeVisible();
+    }
+    await page.locator(".stage-actions").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`borders-${width}.png`), animations: "disabled" });
+    const defects = await page.locator(".workspace .panel").evaluateAll(panels => panels.flatMap(panel => {
+      const bounds = panel.getBoundingClientRect();
+      const style = getComputedStyle(panel);
+      const issues = [];
+      const next = panel.nextElementSibling;
+      if (next?.matches(".panel") && next.getBoundingClientRect().top - bounds.bottom < 12)
+        issues.push(`${panel.className} touches ${next.className}`);
+      if (bounds.right > window.innerWidth || bounds.left < 0 || panel.scrollWidth > panel.clientWidth + 1)
+        issues.push(`${panel.className} overflows`);
+      for (const button of panel.querySelectorAll(".operating-point button, .stage-action-buttons button")) {
+        if (button.scrollWidth > button.clientWidth + 1) issues.push(`${button.textContent} clipped`);
+      }
+      const head = panel.querySelector(":scope > .panel-head");
+      if (head && parseFloat(style.borderTopLeftRadius) > 0) {
+        const header = getComputedStyle(head);
+        const transparent = header.backgroundColor === "rgba(0, 0, 0, 0)" && header.backgroundImage === "none";
+        if (!transparent && style.overflow === "visible" && header.borderTopLeftRadius === "0px")
+          issues.push(`${panel.className} header covers corners`);
+      }
+      return issues;
+    }));
+    expect.soft(defects, `panel borders at ${width}px`).toEqual([]);
+  }
+});
+
 test("refreshes an operating point through the fixed-hardware waveform action", async ({ page }) => {
   await setup(page);
   await page.addInitScript(({ id }) => localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id })), { id });

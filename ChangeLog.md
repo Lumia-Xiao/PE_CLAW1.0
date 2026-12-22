@@ -1719,3 +1719,9 @@ listed here.
 - Updated `web/frontend/src/DimensionDrawing.tsx` and `web/frontend/src/results.css` to replace fixed boxes and dashed leaders with solid dimension lines, end ticks and aligned text. Labels follow the silhouette during rotation. An axis seen end-on shows its value below the model. The 2D drawings and reported values are unchanged.
 - Extended `web/frontend/tests/workspace.spec.ts` to check the edge markings, rotating label positions, viewport bounds and hardware overview. The frontend build, two focused Chrome tests and all 59 Playwright tests passed. Inspected the stacked magnetic and hardware overview screenshots.
 - Changes remain unstaged on `Development-of-Web` for manual commit by the user.
+
+## 2026-12-22 - Restore workspace panel borders and spacing
+
+- Updated `web/frontend/src/style.css` and `web/frontend/src/workspace.css` to keep header backgrounds inside rounded cards, apply a consistent surface to workspace panels and preserve warning styling. Both workspace columns now separate cards by 16px. Stage actions and operating controls use the available column width to avoid clipped buttons.
+- Added a regression case to `web/frontend/tests/workspace.spec.ts`. The original layout reproduced covered corners and adjoining borders at four viewport widths. Inspected the corrected light and dark layouts at 1440, 1024, 768, 721, 390 and 320px. The frontend build, four focused Chrome tests and all 60 Playwright tests passed.
+- Branch `Development-of-Web`, based on `80adb1e`. Changes left unstaged for manual commit.

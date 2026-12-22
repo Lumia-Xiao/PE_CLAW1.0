@@ -320,16 +320,17 @@ html[data-theme="dark"] .category-grid .category-card, html[data-theme="dark"] .
   color: #dbe9ff;
   font: 600 .79rem/1.4 Consolas, monospace;
 }
-.workspace :is(.input-panel, .confirmation-panel, .job, .results),
-html[data-theme="dark"] .workspace :is(.input-panel, .confirmation-panel, .job, .results),
+.workspace .panel:not(.warnings),
+html[data-theme="dark"] .workspace .panel:not(.warnings),
 .page-categories .recover, html[data-theme="dark"] .page-categories .recover {
   border-color: var(--workspace-border);
+  border-radius: var(--radius-md);
   background: var(--workspace-panel);
   box-shadow: 0 5px 18px #0b18290c;
 }
 .workspace .panel-head, html[data-theme="dark"] .workspace .panel-head {
   border-color: var(--workspace-border);
-  background: var(--workspace-panel);
+  background: transparent;
 }
 .workspace .panel-head h2 { color: var(--workspace-text); }
 #confirmation-title { scroll-margin-top: 82px; }

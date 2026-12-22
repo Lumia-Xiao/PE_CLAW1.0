@@ -338,10 +338,22 @@ main {
   gap: 22px;
   align-items: start;
 }
+.workspace > aside,
+.output-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.output-column {
+  container-type: inline-size;
+}
 .panel-head {
   padding: 18px 20px 16px;
   border-bottom: 1px solid #e4eaea;
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   align-items: center;
   justify-content: space-between;
 }
@@ -476,7 +488,6 @@ input:disabled {
   padding-left: 0;
 }
 .help {
-  margin-top: 14px;
   padding: 16px 20px;
 }
 .help h3 {
@@ -488,9 +499,6 @@ input:disabled {
   color: #75888d;
   margin: 0;
   line-height: 1.8;
-}
-.output-column {
-  min-width: 0;
 }
 .results {
   min-height: 605px;
@@ -569,7 +577,6 @@ input:disabled {
 }
 .job {
   padding: 16px 20px;
-  margin-bottom: 15px;
 }
 .job-heading {
   display: flex;
@@ -671,7 +678,6 @@ progress::-webkit-progress-value {
   font-size: 11px;
 }
 .warnings {
-  margin-bottom: 15px;
   padding: 12px 18px;
   border-color: #e3d7af;
   background: #fffdf6;
@@ -951,9 +957,6 @@ footer {
     padding: 16px;
     gap: 16px;
   }
-  .help {
-    margin-bottom: 5px;
-  }
   .specialized-grid, .geometry-grid { grid-template-columns: 1fr; }
 }
 .artifact-preview { display: block; width: 100%; height: auto; }
@@ -981,25 +984,22 @@ footer {
 }
 .operating-point form {
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 14px;
   align-items: end;
-  padding: 20px 24px 8px;
+  padding: 20px 20px 8px;
 }
-.operating-point form label { display: grid; gap: 7px; font-size: 12px; font-weight: 700; }
-.operating-point > p, .operating-point > .error { margin: 10px 24px 20px; }
-.operating-point .success { color: #16705c; font-weight: 700; }
+.operating-point form label { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 12px; font-weight: 700; }
 .stage-action-buttons {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  padding: 20px 24px 8px;
+  padding: 20px 20px 8px;
 }
-.stage-actions > p, .stage-actions > .error { margin: 10px 24px 20px; }
-.stage-actions .success { color: #16705c; font-weight: 700; }
-@media (max-width: 720px) {
-  .operating-point form { grid-template-columns: 1fr; padding: 16px; }
-  .operating-point > p, .operating-point > .error { margin: 8px 16px 16px; }
-  .stage-action-buttons { grid-template-columns: 1fr; padding: 16px; }
-  .stage-actions > p, .stage-actions > .error { margin: 8px 16px 16px; }
+:is(.operating-point, .stage-actions) > :is(p, .error) { margin: 10px 20px 20px; }
+:is(.operating-point, .stage-actions) > .form-note { padding: 0; }
+:is(.operating-point, .stage-actions) .success { color: #16705c; font-weight: 700; }
+@container (max-width: 620px) {
+  .operating-point form, .stage-action-buttons { grid-template-columns: minmax(0, 1fr); padding: 16px 16px 8px; }
+  :is(.operating-point, .stage-actions) > :is(p, .error) { margin: 8px 16px 16px; }
 }
