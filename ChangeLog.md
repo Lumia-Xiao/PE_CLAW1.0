@@ -1713,3 +1713,9 @@ listed here.
 - Validation. `npm.cmd run build` passed. The focused Playwright geometry cases rendered and passed their assertions for stacked magnetic dimensions, 3D rotation and reset, multiple device roles sharing one heatsink, and the hardware overview. Inspected the dimensioned 2D and 3D views. The 59-test Playwright suite had 58 passes and one timeout in the existing status-connection retry test, where its retry button was detached while clicked. The Web backend test command could not start because the repository virtual environment points to a missing Python 3.13 installation. The earlier results on this branch for the four Web backend suites remain 51 passed, one Windows symlink privilege skip and 29 SQLite adapter/Pydantic serialization warnings. `git diff --check` passed.
 - Cleanup. Removed the two repository-root `.pytest-tmp-*` directories and `pytest_temp/.pytest_cache`. Kept outputs, migration evidence, screenshots and user results.
 - Branch and implementation commit. `Development-of-Web`, `af1895a`. This ChangeLog verification record is a follow-up local commit. No push, deployment or user-service changes.
+
+## 2026-12-22 - Align Web 3D dimensions with model edges
+
+- Updated `web/frontend/src/DimensionDrawing.tsx` and `web/frontend/src/results.css` to replace fixed boxes and dashed leaders with solid dimension lines, end ticks and aligned text. Labels follow the silhouette during rotation. An axis seen end-on shows its value below the model. The 2D drawings and reported values are unchanged.
+- Extended `web/frontend/tests/workspace.spec.ts` to check the edge markings, rotating label positions, viewport bounds and hardware overview. The frontend build, two focused Chrome tests and all 59 Playwright tests passed. Inspected the stacked magnetic and hardware overview screenshots.
+- Changes remain unstaged on `Development-of-Web` for manual commit by the user.

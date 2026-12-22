@@ -50,7 +50,39 @@ const facePairs = [
   [[0,1,5,4], [2,3,7,6]],
   [[0,1,3,2], [4,5,7,6]],
 ];
-const anchors = [[180, 262], [61, 18], [299, 18]];
+
+function EdgeDimension({ points, axis, label, facing }: {
+  points: number[][]; axis: number; label: string; facing: number;
+}) {
+  const bit = 1 << axis;
+  const dx = points[bit][0] - points[0][0], dy = points[bit][1] - points[0][1];
+  const length = Math.hypot(dx, dy);
+  // Only one axis can point directly at the camera. Keep its value legible below the model.
+  if (Math.abs(facing) > .999) return <text x="180" y="271" textAnchor="middle">{label}</text>;
+
+  // Keep the baseline readable from the bottom or right of the drawing.
+  const direction = dx < 0 || (dx === 0 && dy > 0) ? -1 : 1;
+  const ux = direction * dx / length, uy = direction * dy / length;
+  const angle = Math.atan2(uy, ux) * 180 / Math.PI;
+  // Use alternate silhouette edges so adjacent dimensions don't meet at a corner.
+  const widthSlope = (points[1][0] - points[0][0]) * (points[1][1] - points[0][1]);
+  let side = axis === 0 ? 1 : -1;
+  if (axis === 1 && (widthSlope > 0 || points[4][0] === points[0][0])) side = 1;
+  const nx = -uy * side, ny = ux * side;
+  const distance = ([x, y]: number[]) => x * nx + y * ny;
+  const start = points.reduce((best, point, i) =>
+    !(i & bit) && distance(point) > distance(points[best]) ? i : best, 0);
+  const x = points[start][0] + dx / 2, y = points[start][1] + dy / 2;
+  const half = length / 2;
+  // Reserve space around the centre for labels on very small components.
+  const offset = Math.max(25, 50 - (x - 180)*nx - (y - 140)*ny);
+  return <g className="model-dimension" transform={`translate(${x} ${y}) rotate(${angle})`}>
+    <path transform={`translate(0 ${side * (offset - 14)})`}
+      d={`M${-half} -5v10 M${half} -5v10 M${-half} 0H${half}`} />
+    <text y={side * offset} textAnchor="middle" dominantBaseline="central"
+      textLength={label.length > 10 ? 78 : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
+  </g>;
+}
 
 function SolidView({ item, scale, rotation }: { item: Drawing; scale: number; rotation: Rotation }) {
   const { width, height, depth } = item.dimensions;
@@ -67,29 +99,8 @@ function SolidView({ item, scale, rotation }: { item: Drawing; scale: number; ro
     {facePairs.map((pair, axis) => <polygon key={axis} className={["model-side", "model-top", "model-front"][axis]}
       points={pair[normals[axis] > 0 ? 1 : 0].map(i => points[i].join(",")).join(" ")} />)}
     {item.illustrative ? <text x="180" y="265" textAnchor="middle">{tr("示意尺寸")}</text> :
-      values.map((value, axis) => {
-        const bit = 1 << axis;
-        const [tx, ty] = anchors[axis];
-        const dx = points[bit][0] - points[0][0], dy = points[bit][1] - points[0][1];
-        const length = Math.hypot(dx, dy);
-        // Select the silhouette edge facing the label instead of drawing through the solid.
-        const side = (tx - 180)*(-dy) + (ty - 140)*dx >= 0 ? 1 : -1;
-        const nx = -dy * side / (length || 1), ny = dx * side / (length || 1);
-        const distance = ([x, y]: number[]) => x*nx + y*ny;
-        const start = points.reduce((best, point, i) =>
-          !(i & bit) && distance(point) > distance(points[best]) ? i : best, 0);
-        const [x, y] = points[start], [u, v] = points[start + bit];
-        const ox = nx*12, oy = ny*12;
-        return <g key={axis} className="model-dimension">
-          {length > 5 && <>
-            <path d={`M${x} ${y}l${nx*17} ${ny*17} M${u} ${v}l${nx*17} ${ny*17}`} className="dimension-extension" />
-            <line className="dimension-line" x1={x+ox} y1={y+oy} x2={u+ox} y2={v+oy} />
-          </>}
-          <line x1={(x+u)/2+ox} y1={(y+v)/2+oy} x2={tx} y2={ty} className="dimension-leader" />
-          <rect x={tx-57} y={ty-12} width="114" height="24" rx="6" />
-          <text x={tx} y={ty+4} textAnchor="middle">{labels[axis]} {format(value)} mm</text>
-        </g>;
-      })}
+      values.map((value, axis) => <EdgeDimension key={axis} points={points} axis={axis} facing={normals[axis]}
+        label={`${labels[axis]} ${format(value)} mm`} />)}
   </>;
 }
 

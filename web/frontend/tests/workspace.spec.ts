@@ -438,12 +438,24 @@ test("compares stacked magnetic envelopes at a shared scale over a full rotation
   await view.getByRole("tab", { name: "3D" }).click();
   const model = view.getByRole("img", { name: "旋转查看模型" }).nth(1);
   await expect(model).toContainText("D 35.7 mm");
+  await expect(view.locator(".model-dimension path")).toHaveCount(9);
+  await expect(view.locator(".model-dimension rect, .dimension-leader")).toHaveCount(0);
+  const widthLabel = model.locator(".model-dimension").first();
+  const originalLabel = await widthLabel.getAttribute("transform");
+  expect(originalLabel).toContain("rotate(");
   await view.screenshot({ path: info.outputPath("stacked-3d.png") });
   const face = model.locator(".model-front");
   const start = await face.getAttribute("points");
   await model.focus();
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 18; j++) await page.keyboard.press("ArrowDown");
+    if (!i) await expect(widthLabel).not.toHaveAttribute("transform", originalLabel!);
+    expect(await model.evaluate(svg => {
+      const bounds = svg.getBoundingClientRect();
+      const labels = Array.from(svg.querySelectorAll("text"), text => text.getBoundingClientRect());
+      return labels.length === 3 && labels.every(box => box.left >= bounds.left && box.right <= bounds.right &&
+        box.top >= bounds.top && box.bottom <= bounds.bottom);
+    })).toBe(true);
     const points = await face.getAttribute("points");
     if (i < 3) expect(points).not.toEqual(start);
     else expect(points!.split(/[ ,]/).map(Number).map(Math.round))
@@ -585,6 +597,9 @@ test("renders Web equivalents for specialized Tkinter result pages", async ({ pa
   const assembly = page.getByRole("img", { name: "集成硬件 3D 设计图" });
   await expect(assembly).toContainText("示意尺寸");
   await expect(assembly).toContainText("H 39 mm");
+  await expect(assembly.locator(".model-dimension path")).toHaveCount(3);
+  await expect(assembly.locator(".dimension-leader, .model-dimension rect")).toHaveCount(0);
+  await assembly.screenshot({ path: info.outputPath("assembly-3d.png") });
   const overviewFace = assembly.locator(".model-front").last();
   const original = await overviewFace.getAttribute("points");
   await assembly.dragTo(assembly, { sourcePosition: { x: 80, y: 80 }, targetPosition: { x: 160, y: 100 } });

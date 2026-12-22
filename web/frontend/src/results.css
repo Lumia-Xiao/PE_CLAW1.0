@@ -183,11 +183,23 @@ html[data-theme="dark"] .workspace .results {
 .model-top { fill: color-mix(in srgb, currentColor 11%, var(--workspace-panel)); }
 .dimension-extension { fill: none; stroke: var(--workspace-muted); stroke-width: 1; }
 .dimension-line { stroke: var(--signal); stroke-width: 1.4; marker-start: var(--arrow); marker-end: var(--arrow); }
-.dimension-leader { stroke: var(--workspace-muted); stroke-width: 1; stroke-dasharray: 3 2; }
-.model-dimension rect { fill: var(--workspace-panel); stroke: var(--workspace-border); }
+.model-dimension path {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 68%, var(--workspace-muted));
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
 .results .dimension-flat text, .results .dimension-model text {
   fill: var(--workspace-text);
   font: 600 14px Consolas, monospace;
+}
+.results .model-dimension text {
+  font-family: "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke fill;
+  stroke: var(--workspace-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 .dimension-model > svg {
   cursor: grab;
