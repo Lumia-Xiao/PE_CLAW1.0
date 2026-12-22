@@ -1,18 +1,9 @@
-const terminalPads = Array.from({ length: 8 }, (_, index) => <i key={index} />);
+import { ConverterBoard } from "./ConverterBoard";
 
 export function CircuitBoardArt() {
   return (
     <div className="circuit-art" aria-hidden="true">
-      <div className="circuit-board">
-        <div className="board-traces" />
-        <div className="board-pads board-pads-in">{terminalPads}</div>
-        <div className="board-pads board-pads-out">{terminalPads}</div>
-        <div className="board-module board-module-main"><i /></div>
-        <div className="board-module board-module-secondary"><i /></div>
-        <div className="board-inductor"><i /></div>
-        <div className="board-cans"><i /><i /><i /></div>
-        <div className="board-vias"><i /><i /><i /><i /></div>
-      </div>
+      <ConverterBoard />
     </div>
   );
 }

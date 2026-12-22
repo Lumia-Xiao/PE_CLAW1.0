@@ -134,7 +134,7 @@ type HardwareVisual = {
   dimensioned: boolean;
 };
 
-const hardwareColors = ["#23aa8c", "#4d8fd4", "#d88945", "#8d70c8"];
+const hardwareColors = ["var(--secondary-fill)", "#4d8fd4", "#d88945"];
 
 function firstText(value: Json | undefined, keys: string[]): string {
   if (!object(value)) return "";

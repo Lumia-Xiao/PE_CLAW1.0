@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Json } from "./api";
 import { t as tr } from "./i18n";
 import { available, fields, format, number, records, type Fields } from "./reportValues";
@@ -11,6 +11,18 @@ const signals: Record<string, string> = {
   output_ripple_v: "Δv_o [V]", gate_s1: "Gate S1", gate_s2: "Gate S2", gate_s3: "Gate S3", gate_s4: "Gate S4",
 };
 const ticks = [0, 0.25, 0.5, 0.75, 1];
+const waveLeft = 175, waveWidth = 525;
+
+// The time axis can be nonuniform. Always read an actual sample.
+function nearestSample(times: number[], time: number) {
+  let left = 0, right = times.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (times[mid] < time) left = mid + 1;
+    else right = mid;
+  }
+  return left > 0 && time - times[left - 1] <= times[left] - time ? left - 1 : left;
+}
 
 function numericSeries(values: Json | undefined): values is number[] {
   return Array.isArray(values) && values.every(Number.isFinite);
@@ -21,7 +33,7 @@ function waveform(samples: Fields) {
   if (!numericSeries(times) || times.length < 2 || times.some((t, i) => i && t < times[i - 1])) return;
   const span = times[times.length - 1] - times[0];
   if (!span) return;
-  const x = (i: number) => 175 + 525 * (times[i] - times[0]) / span;
+  const x = (i: number) => waveLeft + waveWidth * (times[i] - times[0]) / span;
   const channels = Object.entries(signals).flatMap(([name, label]) => {
     const values = samples[name];
     if (!numericSeries(values) || values.length !== times.length) return [];
@@ -41,6 +53,11 @@ function waveform(samples: Fields) {
 export function WaveformChannels({ data }: { data: Fields }) {
   const plot = useMemo(() => waveform(fields(data.samples)), [data.samples]);
   const [index, setIndex] = useState(0);
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    setIndex(0);
+    setPinned(false);
+  }, [plot]);
   if (!plot) return <>
     <OperatingReadout wave={data} />
     <p className="notice">{tr(data.samples ? "没有可对齐的时域采样。" : "当前报告提供波形统计值，未包含时域采样序列。")}</p>
@@ -48,20 +65,41 @@ export function WaveformChannels({ data }: { data: Fields }) {
   const { times, span, x, channels } = plot;
   const cursor = Math.min(index, times.length - 1);
   const height = channels.length * 86;
+  const selectSample = (event: MouseEvent<SVGRectElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width) return;
+    const fraction = (event.clientX - bounds.left) / bounds.width;
+    setIndex(nearestSample(times, times[0] + fraction * span));
+  };
+  const moveCursor = (event: KeyboardEvent) => {
+    switch (event.key) {
+      case "ArrowLeft": case "ArrowDown": setIndex(Math.max(0, cursor - 1)); break;
+      case "ArrowRight": case "ArrowUp": setIndex(Math.min(times.length - 1, cursor + 1)); break;
+      case "Home": setIndex(0); break;
+      case "End": setIndex(times.length - 1); break;
+      case "Escape": setPinned(false); break;
+      default: return;
+    }
+    event.preventDefault();
+  };
   return <>
     <OperatingReadout wave={data} />
     <figure className="chart waveform-channels">
       <figcaption>{tr("多通道工作点波形")} · {tr("{0} 个采样点", times.length)}</figcaption>
-      <label className="wave-cursor">{tr("采样游标")}
-        <input type="range" min="0" max={times.length - 1} value={cursor}
-          aria-label={tr("采样游标")} onChange={event => setIndex(event.target.valueAsNumber)} />
-        <b>{format(times[cursor])} s</b>
-      </label>
+      <div className="wave-cursor">
+        <button type="button" aria-pressed={pinned} aria-label={tr("采样游标")} onKeyDown={moveCursor}
+          aria-describedby="wave-time wave-hint" onClick={() => setPinned(value => !value)}>
+          {tr(pinned ? "已固定" : "跟随中")}
+        </button>
+        <b id="wave-time">{format(times[cursor])} s</b>
+        <span id="wave-hint">{tr(pinned ? "再次单击恢复跟随 · 方向键微调" : "移动指针查看读数 · 单击固定")}</span>
+      </div>
       <div className="plot-scroll">
-        <svg viewBox={`0 0 750 ${height + 25}`} role="img" aria-label={tr("多通道工作点波形")}>
+        <svg viewBox={`0 0 750 ${height + 25}`} role="img" aria-label={tr("多通道工作点波形")}
+          tabIndex={-1} onKeyDown={moveCursor}>
           {ticks.map(t => <g key={t}>
-            <line x1={175 + 525*t} x2={175 + 525*t} y1="0" y2={height} className="plot-grid" />
-            <text x={175 + 525*t} y={height + 15} textAnchor="middle">{format(times[0] + t * span)} s</text>
+            <line x1={waveLeft + waveWidth*t} x2={waveLeft + waveWidth*t} y1="0" y2={height} className="plot-grid" />
+            <text x={waveLeft + waveWidth*t} y={height + 15} textAnchor="middle">{format(times[0] + t * span)} s</text>
           </g>)}
           {channels.map(({ name, label, low, high, values, path, y }, i) =>
             <g key={name} transform={`translate(0 ${86*i})`}>
@@ -69,11 +107,21 @@ export function WaveformChannels({ data }: { data: Fields }) {
               <text x="6" y="52" className="wave-value">{format(values[cursor])}</text>
               <text x="165" y="16" textAnchor="end">{format(high)}</text>
               {high !== low && <text x="165" y="72" textAnchor="end">{format(low)}</text>}
-              {[12, 40, 68].map(v => <line key={v} x1="175" x2="700" y1={v} y2={v} className="plot-grid" />)}
-              <path d={path} fill="none" stroke={["var(--signal)", "var(--trace)", "#cf8037", "#9675d9"][i%4]} strokeWidth="1.65" />
+              {[12, 40, 68].map(v => <line key={v} x1={waveLeft} x2={waveLeft + waveWidth} y1={v} y2={v} className="plot-grid" />)}
+              <path d={path} fill="none" stroke={["var(--signal)", "var(--trace)", "#cf8037", "var(--trace-fourth)"][i%4]} strokeWidth="1.65" />
               <circle cx={x(cursor)} cy={y(values[cursor])} r="3.8" fill="var(--workspace-accent)" />
             </g>)}
-          <line x1={x(cursor)} x2={x(cursor)} y1="0" y2={height} stroke="var(--workspace-accent)" strokeDasharray="3 3" />
+          <line className="wave-marker" x1={x(cursor)} x2={x(cursor)} y1="0" y2={height}
+            stroke="var(--workspace-accent)" strokeDasharray="3 3" />
+          <rect className="wave-surface" x={waveLeft} y="0" width={waveWidth} height={height} fill="transparent"
+            onPointerMove={event => {
+              if (!pinned && event.pointerType !== "touch") selectSample(event);
+            }}
+            onClick={event => {
+              selectSample(event);
+              setPinned(value => !value);
+              event.currentTarget.ownerSVGElement?.focus({ preventScroll: true });
+            }} />
         </svg>
       </div>
     </figure>

@@ -1725,3 +1725,34 @@ listed here.
 - Updated `web/frontend/src/style.css` and `web/frontend/src/workspace.css` to keep header backgrounds inside rounded cards, apply a consistent surface to workspace panels and preserve warning styling. Both workspace columns now separate cards by 16px. Stage actions and operating controls use the available column width to avoid clipped buttons.
 - Added a regression case to `web/frontend/tests/workspace.spec.ts`. The original layout reproduced covered corners and adjoining borders at four viewport widths. Inspected the corrected light and dark layouts at 1440, 1024, 768, 721, 390 and 320px. The frontend build, four focused Chrome tests and all 60 Playwright tests passed.
 - Branch `Development-of-Web`, based on `80adb1e`. Changes left unstaged for manual commit.
+
+## 2026-12-22 - Follow and pin the waveform cursor in the plot
+
+- Updated `web/frontend/src/ResultCharts.tsx`, `results.css`, `messages.ts` and the frontend README. All channels share the closest reported time sample under the pointer. Click or tap to pin the cursor and repeat to resume following. Keyboard sample selection and the current time remain available. Waveform data, engineering units and the API are unchanged.
+- Extended `web/frontend/tests/workspace.spec.ts` to cover uneven sample intervals, synchronized readouts, click and keyboard controls, and touch after horizontal scrolling. The frontend build, three focused Chrome tests and all 61 Playwright tests passed. Inspected the pinned waveform screenshot.
+- Branch `Development-of-Web`, based on `8d4fb80`. Changes left unstaged for manual commit.
+
+## 2026-12-22 - Refine Web scrollbars
+
+- Updated `web/frontend/src/theme.css`, `style.css` and `results.css` to share a muted rounded scrollbar across the page and nested scroll regions. Chromium and Safari desktop styles use a transparent track and omit the end buttons. Touch-only and forced-colors modes retain system styling.
+- Added coverage in `web/frontend/tests/workspace.spec.ts` for the page and results table colors, wheel scrolling, and forced-colors fallback. Inspected light and dark screenshots with scrollbars enabled. The frontend build, three focused Chrome tests and all 62 Playwright tests passed.
+- Branch `Development-of-Web`, based on `8d4fb80` with the waveform cursor changes also present in the working tree. Changes left unstaged for manual commit.
+
+## 2026-12-22 - Unify the Web secondary palette
+
+- Introduced a muted indigo secondary color in `web/frontend/src/theme.css` and applied it across `workspace.css`, `auth.css` and `results.css`. The light and dark themes share the same visual hierarchy across forms, auxiliary controls, navigation cards, progress and report tabs. Main actions retain cobalt blue.
+- Updated `web/frontend/src/App.tsx`, `ResultCharts.tsx` and `Results.tsx` to distinguish information badges from success states and apply the new palette to selected plot series and hardware illustrations. Success, warning and error colors retain their distinct meanings. Engineering values, formulas, units, selection policies, reports and API contracts are unchanged.
+- Extended `web/frontend/tests/workspace.spec.ts` to verify colors in both themes. `npm.cmd run build` passed. The six focused Playwright tests and the full suite of 63 tests passed in Chrome. Inspected homepage, authentication, report and 3D hardware screenshots. Sampled secondary text and background pairs exceeded a contrast ratio of 4.5 to 1.
+- Branch `Development-of-Web`, based on `8d4fb80`. Existing working-tree edits were preserved. Changes were left unstaged for manual commit. No push or deployment.
+
+## 2026-12-23 - Refresh the Web palette with brighter blue and cyan
+
+- Updated `web/frontend/src/theme.css`, `workspace.css`, `auth.css` and `results.css` with brighter blue actions and cyan accents in both appearance modes. Added soft blue lighting behind the shared circuit-board illustration and carried the palette through navigation, category cards, the workspace and reports. Success, warning and error states retain separate colors. Engineering behavior, report values and API contracts are unchanged.
+- Updated `web/frontend/tests/workspace.spec.ts` to cover the revised colors, gradients and state indicators. The frontend build, seven focused tests and all 63 Playwright tests passed in Chrome. Re-ran the homepage test after adjusting the desktop screenshot capture and verified the mobile preview. Inspected homepage, login and report screenshots. Sampled foreground and background pairs for the new accents and primary actions exceeded a contrast ratio of 4.5 to 1.
+- Branch `Development-of-Web`, based on `8d4fb80`. Existing uncommitted changes were preserved. No staging, commit, push or deployment.
+
+## 2026-12-23 - Illustrate the Web hero with a synchronous buck converter
+
+- Added `web/frontend/src/ConverterBoard.tsx` and updated `WorkspaceArt.tsx`, `workspace.css` and `auth.css` to share a projected SVG converter board between the homepage and sign-in screens. The artwork includes screw terminals, four filter capacitors, two MOSFETs, a heat sink, a copper-wound toroid and labeled traces. The decorative sweep finishes within five seconds and is disabled for reduced motion. The illustration is independent of design calculations, API data and reports.
+- Extended `web/frontend/tests/workspace.spec.ts` to verify component details, animation duration and reduced motion. The frontend build, six focused tests and all 64 Playwright tests passed in Chrome. Inspected desktop and mobile artwork screenshots.
+- Branch `Development-of-Web`, based on `8d4fb80`. Existing working-tree changes were preserved. No staging, commit, push or deployment.

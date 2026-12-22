@@ -1033,7 +1033,7 @@ export default function App() {
                       <div>
                       <h2 id="confirmation-title" ref={confirmationTitle} tabIndex={-1}>{tr("确认完整设计")}</h2>
                       </div>
-                      <span className="tag ready">{tr("准备提交")}</span>
+                      <span className="tag context-tag">{tr("准备提交")}</span>
                     </div>
                     <div className="confirmation-body">
                       <p>{tr("请确认拓扑、输入单位与运行点。提交后将启动一个完整顺序任务。")}</p>
@@ -1229,7 +1229,7 @@ export default function App() {
                         <span className="eyebrow">{tr("DERIVED DESIGN ACTIONS")}</span>
                         <h2 id="stage-actions-title">{tr("独立阶段操作")}</h2>
                       </div>
-                      <span className="tag ready">{tr("基于当前任务")}</span>
+                      <span className="tag context-tag">{tr("基于当前任务")}</span>
                     </div>
                     <div className="stage-action-buttons">
                       <button disabled={stageBusy} onClick={() => void runStageAction("capacitor")}>{tr("重新运行电容设计")}</button>
@@ -1253,7 +1253,7 @@ export default function App() {
                         <span className="eyebrow">{tr("FIXED HARDWARE OPERATING POINT")}</span>
                         <h2 id="operating-point-title">{tr("固定硬件工作点刷新")}</h2>
                       </div>
-                      <span className="tag ready">{tr("不重新选型")}</span>
+                      <span className="tag context-tag">{tr("不重新选型")}</span>
                     </div>
                     <form onSubmit={refreshOperatingPoint}>
                       {operatingFields.includes("vin_v") && <label>

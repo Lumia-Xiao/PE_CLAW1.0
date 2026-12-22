@@ -510,7 +510,6 @@ input:disabled {
   border-bottom: 1px solid #dce5e5;
   background: #f8fafa;
   padding: 0 12px;
-  scrollbar-width: thin;
 }
 .tabs button {
   flex-shrink: 0;

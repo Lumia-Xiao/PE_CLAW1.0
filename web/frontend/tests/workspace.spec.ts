@@ -81,8 +81,10 @@ test("design home navigates by keyboard and fits the dark mobile layout", async 
   await expect(categories.getByRole("button")).toHaveCount(catalog.categories.length);
   await page.screenshot({ path: info.outputPath("design-home-desktop.png"), fullPage: true });
 
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+  await expect(title.locator("span").last()).toHaveCSS("color", "rgb(155, 235, 255)");
+  await page.screenshot({ path: info.outputPath("design-home-dark-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: info.outputPath("design-home-dark-mobile.png"), fullPage: true });
 
@@ -97,6 +99,84 @@ test("design home navigates by keyboard and fits the dark mobile layout", async 
   await expect(title).toHaveText("DC-DC");
   await expect(page.getByRole("main")).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("converter artwork shows its key components and stops animating when reduced motion is requested", async ({ page }, info) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const art = page.locator(".design-hero .circuit-art");
+  const flow = art.locator(".converter-pulse");
+  await expect(art).toHaveAttribute("aria-hidden", "true");
+  await expect(art.locator("svg")).toBeVisible();
+  await expect(art.locator(".converter-switch")).toHaveCount(2);
+  await expect(art.locator(".converter-terminal")).toHaveCount(2);
+  await expect(art.locator(".converter-capacitor")).toHaveCount(4);
+  await expect(art.locator(".converter-inductor")).toBeVisible();
+  await expect(art).toContainText("SYNC BUCK");
+  await expect(art).toContainText("VIN");
+  await expect(art).toContainText("VOUT");
+  await expect(flow).toHaveCount(3);
+  await expect(flow.first()).toHaveCSS("animation-name", "converter-flow");
+  expect(await flow.last().evaluate(path => {
+    const style = getComputedStyle(path);
+    return (parseFloat(style.animationDuration) + parseFloat(style.animationDelay)) * Number(style.animationIterationCount);
+  })).toBeLessThan(5);
+  // Freeze the decorative sweep mid-flight so the preview is repeatable.
+  await art.evaluate(element => {
+    for (const animation of element.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 2350;
+    }
+  });
+  await page.locator(".design-hero").screenshot({ path: info.outputPath("converter-motion.png") });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flow.first()).toHaveCSS("animation-name", "none");
+  await expect(flow.first()).toHaveCSS("opacity", "0");
+  await expect(art.locator("svg")).toBeVisible();
+});
+
+test("site palette distinguishes primary actions, cyan details and state colors in both themes", async ({ page }, info) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+
+  for (const theme of ["light", "dark"] as const) {
+    if (theme === "dark") {
+      await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
+    }
+    const secondary = theme === "light" ? "rgb(0, 107, 134)" : "rgb(118, 223, 248)";
+    const primary = theme === "light" ? "rgb(23, 81, 214)" : "rgb(37, 94, 228)";
+    const fill = theme === "light" ? "rgb(8, 110, 141)" : "rgb(118, 225, 249)";
+
+    const category = page.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-DC", exact: true }) });
+    await expect(category.locator(".card-link")).toHaveCSS("color", secondary);
+    await expect(category.locator(".category-signal")).toHaveCSS("color", secondary);
+    await expect(category).toHaveCSS("background-image", /^linear-gradient\(/);
+    await category.click();
+    const buck = page.getByRole("button").filter({ has: page.getByRole("heading", { name: "Buck 单向二极管整流", exact: true }) });
+    await expect(buck.locator(".topology-arrow")).toHaveCSS("color", secondary);
+    await expect(buck.locator(".tag.ready")).toHaveCSS("color", theme === "light" ? "rgb(8, 112, 94)" : "rgb(128, 233, 203)");
+    await buck.click();
+
+    const voltage = page.getByRole("spinbutton", { name: "最小输入电压 Vin V", exact: true });
+    await voltage.focus();
+    await expect(voltage).toHaveCSS("border-top-color", secondary);
+    await expect(page.getByRole("button", { name: "重置", exact: true })).toHaveCSS("color", secondary);
+    const submit = page.getByRole("button", { name: "检查并确认设计", exact: true });
+    await expect(submit).toHaveCSS("background-color", primary);
+    await expect(submit).toHaveCSS("background-image", /^linear-gradient\(/);
+    await review(page);
+    await expect(page.getByText("准备提交", { exact: true })).toHaveCSS("color", secondary);
+
+    await page.goto("/?job=" + id);
+    const activeTab = page.getByRole("tab", { selected: true });
+    await expect(activeTab).toHaveCSS("background-color", fill);
+    await expect(page.locator(".warnings")).toHaveCSS("color", theme === "light" ? "rgb(122, 105, 60)" : "rgb(220, 203, 150)");
+    await page.screenshot({ path: info.outputPath(`report-${theme}.png`) });
+    if (theme === "light") await page.getByRole("navigation").getByRole("button", { name: "分类", exact: true }).click();
+  }
 });
 
 test("submit, poll, render real Buck fixture, navigate tabs and download", async ({
@@ -293,6 +373,45 @@ test("workspace panels keep rounded corners and separate borders at every layout
   }
 });
 
+test("page and results table scrollbars share the theme without blocking scrolling", async ({ page }, info) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, summary: { ...result.summary, candidate: {
+      ...result.summary.candidate,
+      ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`measurement_${i}`, i])),
+    } },
+  } }));
+  await page.goto("/?job=" + id);
+  const table = page.locator(".report-fields .table-scroll");
+  await table.scrollIntoViewIfNeeded();
+  const thumbColors = () => table.evaluate(node => [document.documentElement, node].map(element =>
+    getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor));
+  await expect.poll(thumbColors).toEqual(["rgb(125, 139, 160)", "rgb(125, 139, 160)"]);
+  expect(await table.evaluate(node => getComputedStyle(node, "::-webkit-scrollbar-button").display)).toBe("none");
+  expect(await table.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+  await table.hover();
+  await page.mouse.wheel(0, 170);
+  await expect.poll(() => table.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.mouse.move(5, 400);
+  const previous = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, -160);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(previous);
+  await page.screenshot({ path: info.outputPath("scrollbars-light.png") });
+
+  await page.evaluate(() => localStorage.setItem("pe-claw-theme-v1", "dark"));
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await table.scrollIntoViewIfNeeded();
+  await expect.poll(thumbColors).toEqual(["rgb(105, 126, 154)", "rgb(105, 126, 154)"]);
+  await page.screenshot({ path: info.outputPath("scrollbars-dark.png") });
+
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect.poll(() => table.evaluate(node => getComputedStyle(node).scrollbarWidth)).toBe("auto");
+  await expect.poll(() => table.evaluate(node => getComputedStyle(node).scrollbarColor)).toBe("auto");
+  expect(await table.evaluate(node => getComputedStyle(node, "::-webkit-scrollbar-button").display)).not.toBe("none");
+});
+
 test("refreshes an operating point through the fixed-hardware waveform action", async ({ page }) => {
   await setup(page);
   await page.addInitScript(({ id }) => localStorage.setItem("pe-claw-web-v1", JSON.stringify({ jobId: id })), { id });
@@ -445,12 +564,19 @@ test("separates design and waveform readbacks, preserves gaps and plots every al
   await page.getByRole("tab", { name: "波形", exact: true }).click();
   const wave = report.getByRole("img", { name: "多通道工作点波形" });
   await expect(wave.locator("path")).toHaveCount(9);
+  await expect(wave.locator("path").nth(0)).toHaveCSS("stroke", "rgb(23, 86, 213)");
+  await expect(wave.locator("path").nth(1)).toHaveCSS("stroke", "rgb(0, 107, 134)");
   await expect(wave).toContainText("Gate S4");
   await expect(wave).not.toContainText("Gate S2");
-  await report.getByRole("slider").press("ArrowRight");
+  await expect(report.getByRole("slider")).toHaveCount(0);
+  const cursor = report.getByRole("button", { name: "采样游标" });
+  await cursor.press("ArrowRight");
   await expect(wave.locator(".wave-value").nth(1)).toHaveText("11");
+  await expect(report.locator("#wave-time")).toHaveText("0.000005 s");
+  await cursor.press("Enter");
   await page.getByLabel("语言 / Language", { exact: true }).selectOption("en");
-  await expect(report.getByRole("slider", { name: "Sample cursor" })).toHaveValue("1");
+  await expect(report.getByRole("button", { name: "Sample cursor" })).toHaveAttribute("aria-pressed", "true");
+  await expect(report.locator("#wave-time")).toHaveText("0.000005 s");
   await page.locator(".results").screenshot({ path: info.outputPath("waveforms.png") });
   await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
   await expect(report.locator(".report-plot line:not(.plot-grid)")).toHaveCount(1);
@@ -460,6 +586,65 @@ test("separates design and waveform readbacks, preserves gaps and plots every al
   await expect(report.getByRole("columnheader", { name: "Efficiency", exact: true })).toBeVisible();
   await page.locator(".results").screenshot({ path: info.outputPath("efficiency-mobile.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test.describe("waveform cursor", () => {
+  test.use({ hasTouch: true });
+
+  test("tracks nonuniform samples, pins on click and works after horizontal scrolling", async ({ page }, info) => {
+    await setup(page);
+    const samples = {
+      time_s: [2, 2.1, 2.2, 3], switch_node_voltage_v: [0, 12, 24, 48], inductor_current_a: [8, 9, 10, 11],
+    };
+    await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+    await page.route(`**${path}/result`, route => route.fulfill({ json: {
+      ...result, summary: { ...result.summary, waveform: { available: true, samples } },
+    } }));
+    await page.goto("/?job=" + id);
+    await page.getByRole("tab", { name: "波形", exact: true }).click();
+    const chart = page.locator(".waveform-channels");
+    const surface = chart.locator(".wave-surface");
+    const toggle = chart.getByRole("button", { name: "采样游标" });
+    const check = async (i: number, pinned: boolean) => {
+      await expect(toggle).toHaveAttribute("aria-pressed", String(pinned));
+      await expect(chart.locator("#wave-time")).toHaveText(samples.time_s[i] + " s");
+      await expect(chart.locator(".wave-value")).toHaveText([
+        String(samples.switch_node_voltage_v[i]), String(samples.inductor_current_a[i]),
+      ]);
+      const x = Number(await chart.locator(".wave-marker").getAttribute("x1"));
+      expect(x).toBeCloseTo(175 + 525 * (samples.time_s[i] - 2));
+      await expect(chart.locator(`circle[cx="${x}"]`)).toHaveCount(2);
+    };
+    await expect(surface).toBeVisible();
+    const bounds = (await surface.boundingBox())!;
+    const point = (x: number, y: number) => ({ position: { x: bounds.width * x, y: bounds.height * y } });
+    await surface.hover(point(.19, .2));
+    await check(2, false);
+    await surface.click(point(.1, .8));
+    await surface.hover(point(.99, .2));
+    await check(1, true);
+    await chart.screenshot({ path: info.outputPath("pinned.png") });
+    await surface.click(point(.99, .2));
+    await check(3, false);
+    await surface.hover(point(.01, .8));
+    await check(0, false);
+    await surface.click(point(.2, .2));
+    await page.keyboard.press("ArrowRight");
+    await check(3, true);
+    await page.keyboard.press("Escape");
+    await check(3, false);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await chart.scrollIntoViewIfNeeded();
+    const scroll = chart.locator(".plot-scroll");
+    await scroll.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    expect(await scroll.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+    const mobile = (await surface.boundingBox())!;
+    await page.touchscreen.tap(mobile.x + mobile.width * .55, mobile.y + mobile.height / 2);
+    await check(2, true);
+    await page.touchscreen.tap(mobile.x + mobile.width * .96, mobile.y + mobile.height / 2);
+    await check(3, false);
+  });
 });
 
 test("compares stacked magnetic envelopes at a shared scale over a full rotation", async ({ page }, info) => {
@@ -1337,17 +1522,26 @@ test("language preference synchronizes between open tabs", async ({ page, contex
 test("light and dark appearance persists without changing workspace state", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  const authField = page.locator(".auth-form input").first();
+  const authLink = page.locator(".auth-alternative button");
+  await authField.focus();
+  await expect(authField).toHaveCSS("border-top-color", "rgb(0, 107, 134)");
+  await expect(authLink).toHaveCSS("color", "rgb(0, 107, 134)");
+  await expect(page.locator(".auth-submit")).toHaveCSS("background-image", /^linear-gradient\(/);
   await expect.poll(() => page.locator(".language-switcher option").first().evaluate((option) => {
     const style = getComputedStyle(option);
     return `${style.color}|${style.backgroundColor}`;
-  })).toBe("rgb(23, 55, 59)|rgb(247, 251, 250)");
+  })).toBe("rgb(32, 58, 86)|rgb(255, 255, 255)");
   await expect(page.getByRole("button", { name: "切换到夜间模式", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "切换到夜间模式", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await authField.focus();
+  await expect(authField).toHaveCSS("border-top-color", "rgb(118, 223, 248)");
+  await expect(authLink).toHaveCSS("color", "rgb(118, 223, 248)");
   await expect.poll(() => page.locator(".language-switcher option").first().evaluate((option) => {
     const style = getComputedStyle(option);
     return `${style.color}|${style.backgroundColor}`;
-  })).toBe("rgb(228, 244, 241)|rgb(16, 43, 46)");
+  })).toBe("rgb(211, 232, 250)|rgb(14, 29, 52)");
   await expect(page.getByRole("button", { name: "切换到白天模式", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pe-claw-theme-v1"))).toBe("dark");
 
