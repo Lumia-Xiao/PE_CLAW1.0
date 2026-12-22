@@ -590,11 +590,17 @@ test("separates design and waveform readbacks, preserves gaps and plots every al
   await expect(report.locator("#wave-time")).toHaveText("0.000005 s");
   await page.locator(".results").screenshot({ path: info.outputPath("waveforms.png") });
   await page.getByRole("tab", { name: "Efficiency", exact: true }).click();
+  const efficiencyChart = report.getByRole("img", { name: "Efficiency versus load" });
+  await expect(efficiencyChart).toHaveCSS("border-top-left-radius", "0px");
+  await expect(efficiencyChart).toHaveCSS("border-bottom-right-radius", "0px");
+  await expect(report.locator(".report-plot")).toHaveCSS("border-top-left-radius", "10px");
+  await expect(report.locator(".report-plot")).toHaveCSS("overflow", "hidden");
   await expect(report.locator(".report-plot line:not(.plot-grid)")).toHaveCount(1);
   await expect(report.getByRole("table", { name: "Load sweep" })).toContainText("0.94 ratio");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect(report.getByRole("columnheader", { name: "Efficiency", exact: true })).toBeVisible();
+  await expect(efficiencyChart).toHaveCSS("border-top-left-radius", "0px");
   await page.locator(".results").screenshot({ path: info.outputPath("efficiency-mobile.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
@@ -705,6 +711,284 @@ test("compares stacked magnetic envelopes at a shared scale over a full rotation
     expect(await model.locator("polygon").evaluateAll(nodes => nodes.every(node =>
       Array.from((node as SVGPolygonElement).points).every(p => p.x > 0 && p.x < 360 && p.y > 30 && p.y < 250)))).toBe(true);
   }
+});
+
+test("fits each semiconductor package and heatsink in responsive 2D and 3D cards", async ({ page }, info) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  const packageRole = (role: string, label: string, width: number, height: number, depth: number) => ({
+    role, label, layout: {
+      package_body_width_mm: width, package_body_height_mm: height, package_body_thickness_mm: depth,
+    },
+  });
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result,
+    summary: { ...result.summary, semiconductor_geometry: {
+      available: true, recommended_scheme_id: "single", targets: [
+        { scheme_id: "single", label: "Single Device", estimated_sink_dims_mm: [188.4, 17.8707, 17.8707],
+          roles: [
+            { ...packageRole("fast", "Totem-Pole high-frequency switch", 80, 53, 17),
+              part_number: "CAB011M12FM3", package: "SiC half-bridge module" },
+            { ...packageRole("slow", "Totem-Pole line-frequency synchronous switch", 15.9, 20.9, 5),
+              part_number: "E3M0120090D", package: "PG-TO247-3" },
+          ] },
+        { scheme_id: "alternative", label: "Alternative", estimated_sink_dims_mm: [610, 75, 64],
+          roles: [packageRole("fast", "Alternative module", 100, 60, 22)] },
+      ],
+    } },
+  } }));
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?job=${id}`);
+  await page.getByRole("tab", { name: "半导体", exact: true }).click();
+  const figure = page.locator(".semiconductor-geometry");
+  const drawings = figure.locator("section").first().locator(".geometry-target svg");
+  await expect(drawings).toHaveCount(3);
+
+  for (const mode of ["2D", "3D"] as const) {
+    await figure.getByRole("tab", { name: mode }).click();
+    await expect(drawings.nth(0)).toContainText("W 80 mm");
+    await expect(drawings.nth(1)).toContainText("T 5 mm");
+    await expect(drawings.nth(2)).toContainText("W 188.4 mm");
+    await expect(drawings.nth(2)).toContainText("D 17.8707 mm");
+
+    for (const [width, columns] of [[1600, 3], [1100, 2], [970, 2], [390, 1], [320, 1]]) {
+      await page.setViewportSize({ width, height: 900 });
+      const cards = await drawings.evaluateAll((elements, mode) => elements.map(element => {
+        const svg = element as SVGSVGElement;
+        const shapes = Array.from(svg.querySelectorAll<SVGGraphicsElement>(mode === "2D" ? ".envelope-2d" : "polygon"),
+          shape => shape.getBBox());
+        const shapeWidth = Math.max(...shapes.map(box => box.x + box.width)) - Math.min(...shapes.map(box => box.x));
+        const shapeHeight = Math.max(...shapes.map(box => box.y + box.height)) - Math.min(...shapes.map(box => box.y));
+        const view = svg.viewBox.baseVal;
+        const box = svg.getBoundingClientRect();
+        const labelsInside = Array.from(svg.querySelectorAll("text"), label => label.getBoundingClientRect())
+          .every(label => label.left >= box.left && label.right <= box.right &&
+            label.top >= box.top && label.bottom <= box.bottom);
+        return { top: box.top, width: box.width, fill: Math.max(shapeWidth / view.width, shapeHeight / view.height),
+          labelsInside, frontRatio: shapes[0].width / shapes[0].height };
+      }), mode);
+      expect(Math.min(...cards.map(card => card.fill)), `${mode} at ${width}px`)
+        .toBeGreaterThan(mode === "2D" ? .45 : .40);
+      if (mode === "2D") {
+        [80 / 53, 15.9 / 20.9, 188.4 / 17.8707].forEach((ratio, index) =>
+          expect(cards[index].frontRatio).toBeCloseTo(ratio, 4));
+      }
+      expect(cards.every(card => card.labelsInside)).toBe(true);
+      expect(new Set(cards.map(card => Math.round(card.top))).size).toBe(4 - columns);
+      expect(Math.max(...cards.map(card => card.width)) - Math.min(...cards.map(card => card.width))).toBeLessThan(1);
+      expect(await figure.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      if (width === 1600 || width === 390) {
+        await figure.locator("section").first().screenshot({
+          path: info.outputPath(`device-fit-${mode}-${width}.png`), animations: "disabled",
+          style: ".navigation { visibility: hidden; }",
+        });
+      }
+    }
+  }
+  const active = drawings.nth(2);
+  const before = await active.locator(".model-front").getAttribute("points");
+  await active.press("ArrowUp");
+  await expect(active.locator(".model-front")).not.toHaveAttribute("points", before!);
+  await figure.locator("section").first().getByRole("button", { name: "重置视角" }).last().click();
+  await expect(active.locator(".model-front")).toHaveAttribute("points", before!);
+  await page.getByRole("tab", { name: "几何", exact: true }).click();
+  await figure.getByRole("tab", { name: "2D" }).click();
+  await expect(figure.getByRole("img", { name: "二维尺寸标注" }).first()).toContainText("W 80 mm");
+});
+
+test("separates parallel schemes and magnifies thin heatsink ends without distorting the outline", async ({ page }, info) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  const targets = [[393.2, 12.3511], [598, 9.9698]].map(([width, end], index) => ({
+    scheme_id: `parallel-${index + 2}`, label: `${index + 2} Devices in Parallel`,
+    estimated_sink_dims_mm: [width, end, end],
+    roles: [
+      { role: "fast", label: "Totem-Pole high-frequency switch", part_number: "CBB032M12FM3",
+        layout: { package_body_width_mm: 80, package_body_height_mm: 53, package_body_thickness_mm: 17 } },
+      { role: "slow", label: "Totem-Pole line-frequency synchronous switch", part_number: "E3M0120090D",
+        layout: { package_body_width_mm: 15.9, package_body_height_mm: 20.9, package_body_thickness_mm: 5 } },
+    ],
+  }));
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, summary: { ...result.summary, semiconductor_geometry: {
+      available: true, recommended_scheme_id: "parallel-2", targets,
+    } },
+  } }));
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?job=${id}`);
+  await page.getByRole("tab", { name: "半导体", exact: true }).click();
+  const figure = page.locator(".semiconductor-geometry");
+  const schemes = figure.locator("section");
+  await expect(schemes).toHaveCount(2);
+  for (const width of [1600, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    if (width === 390) await page.getByRole("button", { name: "切换到夜间模式" }).click();
+    const boxes = await schemes.evaluateAll(elements => elements.map(section => {
+      const bounds = section.getBoundingClientRect();
+      const heading = section.querySelector("h4")!.getBoundingClientRect();
+      const style = getComputedStyle(section);
+      return { top: bounds.top, bottom: bounds.bottom, headingTop: heading.top,
+        border: parseFloat(style.borderTopWidth), radius: parseFloat(style.borderTopLeftRadius), overflow: style.overflow };
+    }));
+    expect(boxes[1].headingTop - boxes[0].bottom).toBeGreaterThanOrEqual(14);
+    expect(boxes.every(box => box.border === 1 && box.radius === 10 && box.overflow === "hidden")).toBe(true);
+    const sink = schemes.last().locator(".geometry-target").last();
+    const front = sink.locator(".heatsink-outline");
+    const section = sink.locator(".end-section-profile");
+    await expect(front).toBeVisible();
+    await expect(section).toBeVisible();
+    const ratio = async (locator: typeof front) => locator.evaluate(node => {
+      const rect = node as SVGRectElement;
+      return rect.width.baseVal.value / rect.height.baseVal.value;
+    });
+    expect(await ratio(front)).toBeCloseTo(598 / 9.9698, 4);
+    expect(await ratio(section)).toBeCloseTo(1, 4);
+    expect((await section.boundingBox())!.height).toBeGreaterThan(22);
+    await expect(sink).toContainText("端面放大 · 独立比例");
+    await expect(sink).toContainText("W 598 mm");
+    await expect(sink).toContainText("H 9.9698 mm");
+    await expect(sink).toContainText("D 9.9698 mm");
+    expect(await sink.locator("svg").evaluate(svg => {
+      const bounds = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll("text")].every(label => {
+        const box = label.getBoundingClientRect();
+        return box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom;
+      });
+    })).toBe(true);
+    if (width !== 320) await figure.screenshot({ path: info.outputPath(`parallel-schemes-2D-${width}.png`),
+      animations: "disabled", style: ".navigation { visibility: hidden; }" });
+  }
+  await figure.getByRole("tab", { name: "3D" }).click();
+  const sink = schemes.last().locator(".geometry-target").last();
+  const model = sink.getByRole("img", { name: "旋转查看模型" });
+  const inset = sink.getByRole("img", { name: "端面放大 · 独立比例" });
+  const face = model.locator(".model-front");
+  const before = await face.getAttribute("points");
+  await model.press("ArrowDown");
+  await expect(face).not.toHaveAttribute("points", before!);
+  await expect(inset).toContainText("D 9.9698 mm");
+  await sink.getByRole("button", { name: "重置视角" }).click();
+  await expect(face).toHaveAttribute("points", before!);
+  await sink.screenshot({ path: info.outputPath("thin-heatsink-3D.png"), style: ".navigation { visibility: hidden; }" });
+});
+
+test("dense magnetic candidates use fine markers and proportional interactive zoom", async ({ page }, info) => {
+  await setup(page);
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  const candidates = Array.from({ length: 420 }, (_, i) => ({
+    design_id: `Candidate ${i + 1}`,
+    volume_m3: .00003 + (i % 30) * .000004 + Math.floor(i / 30) * .0000008,
+    loss_w: .55 + Math.floor(i / 30) * .12 + (i % 30) * .012,
+  }));
+  candidates.push({ design_id: "Close A", volume_m3: .000076, loss_w: .352 });
+  candidates.push({ design_id: "Close B", volume_m3: .000077, loss_w: .352 });
+  candidates.push({ design_id: "Close C", volume_m3: .000077, loss_w: .352 });
+  await page.route(`**${path}/result`, route => route.fulfill({ json: {
+    ...result, summary: { ...result.summary, magnetic: { available: true,
+      selected_design_id: "Close A", candidate_comparison: candidates } },
+  } }));
+  await page.goto(`/?job=${id}`);
+  await page.getByRole("tab", { name: "磁件 Pareto", exact: true }).click();
+  const svg = page.getByRole("img", { name: "磁件候选比较 · 体积/损耗" });
+  const plot = page.locator(".report-plot");
+  const reading = plot.locator(".plot-reading");
+  const point = (name: string) => svg.locator("circle").filter({ hasText: name });
+  expect(Number(await point("Candidate 1").first().getAttribute("r"))).toBeLessThanOrEqual(2);
+  await expect(svg.locator("circle > title")).toHaveCount(candidates.length);
+  await expect(reading).toContainText("Close A");
+  await expect(reading).toContainText("已选或推荐");
+  await svg.scrollIntoViewIfNeeded();
+  const moveNear = async (name: string, click = false, offset = 7) => {
+    const center = await point(name).evaluate(node => {
+      const mark = node as SVGCircleElement;
+      return new DOMPoint(mark.cx.baseVal.value, mark.cy.baseVal.value).matrixTransform(mark.getScreenCTM()!).toJSON();
+    });
+    if (click) await page.mouse.click(center.x, center.y - offset);
+    else await page.mouse.move(center.x, center.y - offset);
+  };
+  await moveNear("Close B");
+  await expect(reading).toContainText("Close B");
+  await expect(reading).toContainText("0.000077");
+  await moveNear("Close A", true);
+  await expect(reading).toContainText("Close A");
+  await svg.press("ArrowRight");
+  await expect(reading).toContainText("Close B");
+  await svg.press("ArrowRight");
+  await expect(reading).toContainText("Close C");
+  await plot.screenshot({ path: info.outputPath("dense-magnetic-candidates.png"), style: ".navigation { visibility: hidden; }" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await svg.scrollIntoViewIfNeeded();
+  await moveNear("Close B");
+  await expect(reading).toContainText("Close B");
+  expect(await plot.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  const zoomIn = plot.getByRole("button", { name: "放大图表" });
+  const zoomOut = plot.getByRole("button", { name: "缩小图表" });
+  const reset = plot.getByRole("button", { name: "恢复全图" });
+  const scale = plot.locator(".plot-scale");
+  await expect(zoomIn).toBeVisible();
+  await expect(zoomOut).toBeDisabled();
+  await expect(reset).toBeDisabled();
+  const axes = () => Promise.all(["x", "y"].map(axis => svg.locator(`.plot-tick-${axis}`).allTextContents()));
+  const before = await axes();
+  const markCoords = async (label: string) => point(label).evaluate(node => {
+    const circle = node as SVGCircleElement;
+    return { x: circle.cx.baseVal.value, y: circle.cy.baseVal.value };
+  });
+  const separation = async () => {
+    const [a, b] = await Promise.all([markCoords("Candidate 193"), markCoords("Candidate 224")]);
+    return { x: b.x - a.x, y: a.y - b.y };
+  };
+  const originalSeparation = await separation();
+  await zoomIn.click();
+  await expect(scale).toHaveText("2×");
+  const zoomed = await axes();
+  expect(zoomed[0]).not.toEqual(before[0]);
+  expect(zoomed[1]).not.toEqual(before[1]);
+  expect(zoomed.every(labels => labels.length > 1 && new Set(labels).size === labels.length)).toBe(true);
+  const zoomedSeparation = await separation();
+  expect(zoomedSeparation.x / originalSeparation.x).toBeCloseTo(2);
+  expect(zoomedSeparation.y / originalSeparation.y).toBeCloseTo(2);
+  expect(await svg.locator("circle > title").count()).toBeLessThan(candidates.length);
+  await svg.scrollIntoViewIfNeeded();
+  await moveNear("Candidate 193", true, 0);
+  await expect(reading).toContainText("Candidate 193");
+  await expect(reading).toContainText("0.0000828");
+  expect(await plot.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await reset.click();
+  expect(await axes()).toEqual(before);
+  await expect(svg.locator("circle > title")).toHaveCount(candidates.length);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await svg.scrollIntoViewIfNeeded();
+  await svg.focus();
+  const anchor = await markCoords("Candidate 193");
+  const screen = (x: number, y: number) => svg.evaluate((node, coords) =>
+    new DOMPoint(coords[0], coords[1]).matrixTransform((node as SVGSVGElement).getScreenCTM()!).toJSON(), [x, y]);
+  const pointer = await screen(anchor.x, anchor.y);
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.wheel(0, -120);
+  await expect(zoomOut).toBeEnabled();
+  const anchored = await markCoords("Candidate 193");
+  expect(anchored.x).toBeCloseTo(anchor.x, 0);
+  expect(anchored.y).toBeCloseTo(anchor.y, 0);
+  await page.mouse.move(pointer.x + 10, pointer.y);
+  await page.mouse.down();
+  await page.mouse.move(pointer.x + 42, pointer.y + 20, { steps: 5 });
+  await page.mouse.up();
+  const panned = await markCoords("Candidate 193");
+  expect(panned.x).toBeGreaterThan(anchored.x + 5);
+  expect(panned.y).toBeGreaterThan(anchored.y + 5);
+  const pannedSeparation = await separation();
+  expect(pannedSeparation.x / originalSeparation.x).toBeCloseTo(pannedSeparation.y / originalSeparation.y);
+  await plot.screenshot({ path: info.outputPath("zoomed-magnetic-candidates.png"),
+    style: ".navigation { visibility: hidden; }" });
+  await zoomOut.click();
+  await expect(scale).toHaveText("1×");
+  expect(await axes()).toEqual(before);
+  await svg.press("=");
+  await expect(scale).toHaveText("2×");
+  await svg.press("Escape");
+  await expect(scale).toHaveText("1×");
 });
 
 test("renders Web equivalents for specialized Tkinter result pages", async ({ page }, info) => {

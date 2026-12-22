@@ -53,7 +53,7 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
   column-gap: 14px;
   align-items: start;
 }
-.readout, .comparison, .results .report-plot, .results .waveform-channels {
+.readout, .comparison, .results .report-plot, .results .waveform-channels, .results .geometry-scheme {
   min-width: 0;
   margin: 0 0 16px;
   border: 1px solid var(--workspace-border);
@@ -132,14 +132,33 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
   font: 13px Consolas, monospace;
 }
 .results .plot-grid { stroke: var(--workspace-border); }
+.results :is(.report-plot, .waveform-channels) svg { border-radius: 0; }
 .results .report-plot svg { max-height: 350px; }
-.results .report-plot circle { cursor: crosshair; }
+.results .report-plot circle, .results .scatter-hit-area { cursor: crosshair; }
+.results .scatter-hit-area.is-zoomed { cursor: grab; touch-action: none; }
+.results .scatter-hit-area.is-zoomed:active { cursor: grabbing; }
+.results .report-plot svg:focus-visible { outline: 2px solid var(--secondary); outline-offset: -2px; }
+.plot-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--workspace-border);
+  background: var(--workspace-panel);
+}
+.plot-tools small { color: var(--workspace-muted); font-size: 11px; }
+.plot-actions { display: flex; align-items: center; gap: 5px; }
+.plot-actions button { min-width: 32px; min-height: 32px; padding: 4px 8px; font-size: 11px; }
+.plot-scale { min-width: 3.4em; color: var(--workspace-muted); text-align: center; font-size: 11px; }
 .plot-reading {
   padding: 10px 12px;
   color: var(--workspace-accent);
   font: 600 13px/1.4 Consolas, monospace;
   border-top: 1px solid var(--workspace-border);
 }
+.plot-keyboard-hint { display: block; margin-top: 3px; color: var(--workspace-muted); font: 400 11px/1.4 "Segoe UI", sans-serif; }
 .wave-cursor {
   display: flex;
   flex-wrap: wrap;
@@ -199,7 +218,18 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
   background: var(--workspace-hover);
 }
 .geometry-target > strong { color: var(--workspace-text); font-size: 14px; }
-.semiconductor-geometry h4 { display: flex; align-items: center; gap: 10px; }
+.results .geometry-scheme { margin: 0; background: var(--workspace-panel); }
+.results .geometry-scheme + .geometry-scheme { margin-top: 16px; }
+.results .geometry-scheme > h4 { flex-wrap: wrap; }
+.results .geometry-scheme .geometry-grid { margin: 0; padding: 10px; }
+@supports (grid-template-rows: subgrid) {
+  .semiconductor-geometry .geometry-target {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .semiconductor-geometry .geometry-meta { margin: 0; }
+}
 .results .geometry-grid small, .hardware-assembly small { color: var(--workspace-muted); }
 .results .dimension-flat svg, .results .dimension-model svg {
   background: radial-gradient(var(--workspace-border) .75px, transparent .9px) 50% 50% / 14px 14px var(--workspace-panel);
@@ -216,6 +246,7 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
 .side-view, .model-side { fill: color-mix(in srgb, currentColor 44%, var(--workspace-panel)); }
 .model-top { fill: color-mix(in srgb, currentColor 11%, var(--workspace-panel)); }
 .dimension-extension { fill: none; stroke: var(--workspace-muted); stroke-width: 1; }
+.dimension-divider { stroke: var(--workspace-border); stroke-width: 1; }
 .dimension-line { stroke: var(--signal); stroke-width: 1.4; marker-start: var(--arrow); marker-end: var(--arrow); }
 .model-dimension path {
   fill: none;
@@ -227,9 +258,13 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
   fill: var(--workspace-text);
   font: 600 14px Consolas, monospace;
 }
-.results .model-dimension text {
+.results .dimension-flat text, .results .model-dimension text, .results .dimension-detail text {
   font-family: "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
+}
+.results :is(.dimension-flat, .dimension-detail) .dimension-detail-caption { fill: var(--workspace-accent); }
+.dimension-detail { margin-top: 10px; }
+.results .model-dimension text {
   paint-order: stroke fill;
   stroke: var(--workspace-panel);
   stroke-width: 4px;
@@ -271,6 +306,8 @@ html[data-theme="dark"] .workspace .results .tabs button[aria-selected="true"] {
 @container (max-width: 620px) {
   .workspace .results .tabs { flex-wrap: nowrap; }
   .results .result-content { padding: 14px; }
-  .readout-grid, .results .geometry-grid { grid-template-columns: minmax(0, 1fr); }
+  .readout-grid, .results .geometry-comparison:not(.semiconductor-geometry) .geometry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .results .report-plot svg { font-size: 16px; }
 }

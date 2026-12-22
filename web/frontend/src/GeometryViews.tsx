@@ -85,19 +85,17 @@ export function SemiconductorGeometry({ data }: { data: Json }) {
     const estimated = Array.isArray(sink) && sink.length === 3 ? dimensions(sink[0], sink[1], sink[2]) : undefined;
     return { target, packages, sink: estimated ?? dimensions(layout.sink_width_mm, layout.sink_height_mm, layout.sink_depth_mm) };
   });
-  const packageScale = drawingScale(schemes.flatMap(s => s.packages.flatMap(p => p.dims ?? [])), mode);
-  const sinkScale = drawingScale(schemes.flatMap(s => s.sink ?? []), mode);
   return <figure className="chart geometry-comparison semiconductor-geometry">
     <ViewHeader title={tr("半导体封装与散热器尺寸")} mode={mode} change={setMode} />
-    <p className="geometry-note">{tr("按器件封装及散热器报告尺寸绘制。")}</p>
-    {schemes.map(({ target, packages, sink }, i) => <section key={String(target.scheme_id ?? i)}>
+    <p className="geometry-note">{tr("各图按卡片独立缩放，实际尺寸以毫米标注为准。")}</p>
+    {schemes.map(({ target, packages, sink }, i) => <section className="geometry-scheme" key={String(target.scheme_id ?? i)}>
       <h4>{String(target.label ?? target.scheme_id ?? tr("方案"))}
         {target.scheme_id && target.scheme_id === data.recommended_scheme_id && <span className="tag">{tr("推荐")}</span>}
       </h4>
       <div className="geometry-grid">
         {packages.map(({ role, layout, dims }, j) => <article className="geometry-target" key={String(role.role ?? j)}>
           <strong>{role === target ? tr("封装") : String(role.label ?? role.role ?? tr("封装"))}</strong>
-          {dims ? <DimensionDrawing items={[{ dimensions: dims, thickness: true }]} mode={mode} scale={packageScale} />
+          {dims ? <DimensionDrawing items={[{ dimensions: dims, thickness: true }]} mode={mode} />
             : <p>{tr("封装尺寸未提供")}</p>}
           <dl className="geometry-meta">
             <div><dt>{tr("型号")}</dt><dd>{reading(role.part_number)}</dd></div>
@@ -109,7 +107,7 @@ export function SemiconductorGeometry({ data }: { data: Json }) {
         </article>)}
         {sink && <article className="geometry-target">
           <strong>{tr("散热器")}</strong>
-          <DimensionDrawing items={[{ dimensions: sink }]} mode={mode} scale={sinkScale} />
+          <DimensionDrawing items={[{ dimensions: sink, endDetail: true }]} mode={mode} />
           <dl className="geometry-meta">
             <div><dt>{tr("散热器尺寸")}</dt><dd>{size(sink)}</dd></div>
           </dl>

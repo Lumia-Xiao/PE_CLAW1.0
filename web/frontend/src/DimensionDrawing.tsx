@@ -10,6 +10,7 @@ type Drawing = {
   title?: string;
   illustrative?: boolean;
   color?: string;
+  endDetail?: boolean;
 };
 
 const initial = { yaw: -0.65, pitch: 0.42 };
@@ -20,6 +21,49 @@ export function drawingScale(items: Dimensions[], mode: View) {
   if (mode === "3D") return 184 / Math.max(1, ...items.map(d => Math.hypot(d.width, d.height, d.depth)));
   const largest = (axis: keyof Dimensions) => Math.max(1, ...items.map(d => d[axis]));
   return Math.min(238 / (largest("width") + largest("depth")), 154 / largest("height"));
+}
+
+function needsEndDetail({ endDetail, dimensions }: Drawing) {
+  // Below this size the regular end view leaves too little room for its dimension arrows.
+  return endDetail && Math.max(dimensions.height, dimensions.depth) * drawingScale([dimensions], "2D") < 12;
+}
+
+function DimensionMarker({ id }: { id: string }) {
+  return <defs><marker id={id} viewBox="0 0 8 8" refX="0" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M8 0L0 4L8 8" fill="none" stroke="var(--signal)" strokeWidth="1.4" />
+  </marker></defs>;
+}
+
+function EndDetail({ dimensions }: { dimensions: Dimensions }) {
+  const { height, depth } = dimensions;
+  const scale = Math.min(84 / depth, 54 / height);
+  const h = height * scale, d = depth * scale;
+  const x = 195, center = 61;
+  const left = x - d / 2, right = x + d / 2, top = center - h / 2, bottom = center + h / 2;
+  return <>
+    <text x="180" y="18" textAnchor="middle" className="dimension-detail-caption">{tr("端面放大 · 独立比例")}</text>
+    <rect x={left} y={top} width={d} height={h} className="envelope-2d side-view end-section-profile" />
+    <path d={`M${left-4} ${top}H${left-24} M${left-4} ${bottom}H${left-24}
+      M${left} ${bottom+4}V108 M${right} ${bottom+4}V108`} className="dimension-extension" />
+    <line x1={left-19} y1={top} x2={left-19} y2={bottom} className="dimension-line" />
+    <text x={left-28} y={center} textAnchor="end" dominantBaseline="central">H {format(height)} mm</text>
+    <line x1={left} y1="103" x2={right} y2="103" className="dimension-line" />
+    <text x={x} y="125" textAnchor="middle">D {format(depth)} mm</text>
+  </>;
+}
+
+function HeatsinkProfile({ item, scale }: { item: Drawing; scale: number }) {
+  const { width, height } = item.dimensions;
+  const w = width * scale, h = height * scale;
+  const left = 180 - w / 2, right = left + w, top = 40 - h / 2, bottom = top + h;
+  return <>
+    <rect x={left} y={top} width={w} height={h} className="envelope-2d heatsink-outline" />
+    <path d={`M${left} ${bottom+4}V76 M${right} ${bottom+4}V76`} className="dimension-extension" />
+    <line x1={left} x2={right} y1="69" y2="69" className="dimension-line" />
+    <text x="180" y="91" textAnchor="middle">W {format(width)} mm</text>
+    <line x1="28" x2="332" y1="102" y2="102" className="dimension-divider" />
+    <g transform="translate(0 107)"><EndDetail dimensions={item.dimensions} /></g>
+  </>;
 }
 
 function FlatView({ item, scale }: { item: Drawing; scale: number }) {
@@ -111,6 +155,7 @@ export function DimensionDrawing({ items, mode, scale, name }: {
   const [rotation, setRotation] = useState(initial);
   const drag = useRef<(Rotation & { id: number; x: number; y: number }) | null>(null);
   const solid = mode === "3D";
+  const inset = solid && items.length === 1 && needsEndDetail(items[0]) ? items[0] : undefined;
   const move = (event: PointerEvent<SVGSVGElement>) => {
     const origin = drag.current;
     if (origin?.id !== event.pointerId) return;
@@ -141,14 +186,13 @@ export function DimensionDrawing({ items, mode, scale, name }: {
       }}
       onPointerMove={move}
       onLostPointerCapture={() => { drag.current = null; }}>
-      <defs><marker id={marker} viewBox="0 0 8 8" refX="0" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-        <path d="M8 0L0 4L8 8" fill="none" stroke="var(--signal)" strokeWidth="1.4" />
-      </marker></defs>
+      <DimensionMarker id={marker} />
       {items.map((item, index) => {
         const ratio = scale ?? drawingScale([item.dimensions], mode);
         return <g key={index} transform={`translate(${360*index} ${solid ? 0 : 10})`}
           color={item.color ?? "var(--signal)"} style={{ "--arrow": `url(#${marker})` } as CSSProperties}>
-          {solid ? <SolidView item={item} scale={ratio} rotation={rotation} /> : <FlatView item={item} scale={ratio} />}
+          {solid ? <SolidView item={item} scale={ratio} rotation={rotation} />
+            : needsEndDetail(item) ? <HeatsinkProfile item={item} scale={ratio} /> : <FlatView item={item} scale={ratio} />}
           {item.title && <text x="180" y={height+12} textAnchor="middle" className="assembly-label">{item.title}</text>}
         </g>;
       })}
@@ -156,6 +200,14 @@ export function DimensionDrawing({ items, mode, scale, name }: {
     {solid && <div className="model-controls">
       <small className="model-hint">{tr("按住并拖动旋转 · 方向键微调")}</small>
       <button type="button" className="model-reset" onClick={() => setRotation(initial)}>{tr("重置视角")}</button>
+    </div>}
+    {inset && <div className="dimension-detail">
+      <svg viewBox="0 0 360 136" role="img" aria-label={tr("端面放大 · 独立比例")}>
+        <DimensionMarker id={`${marker}-detail`} />
+        <g color="var(--signal)" style={{ "--arrow": `url(#${marker}-detail)` } as CSSProperties}>
+          <EndDetail dimensions={inset.dimensions} />
+        </g>
+      </svg>
     </div>}
   </div>;
 }
