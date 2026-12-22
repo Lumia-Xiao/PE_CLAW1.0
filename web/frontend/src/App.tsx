@@ -29,14 +29,15 @@ import { ThemeSwitcher } from "./theme";
 import { CategorySignal, CircuitBoardArt } from "./WorkspaceArt";
 
 const storageKey = "pe-claw-web-v1";
-type Saved = { jobId?: string; draft?: Record<string, string> };
+type Saved = { jobId?: string; topology?: string; draft?: Record<string, string> };
+const emptyDraft = { topology: "", values: {} as Record<string, string> };
 function restore(): Saved {
+  const jobId = new URLSearchParams(window.location.search).get("job");
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "{}") ?? {};
-    const jobId = new URLSearchParams(window.location.search).get("job");
-    return jobId ? { ...saved, jobId } : saved;
+    return jobId && jobId !== saved.jobId ? { jobId } : saved;
   } catch {
-    return {};
+    return jobId ? { jobId } : {};
   }
 }
 function save(data: Saved) {
@@ -84,10 +85,11 @@ export default function App() {
     initial.jobId ? "workspace" : "categories",
   );
   const [category, setCategory] = useState(initial.jobId ? "dc_dc" : "");
-  const [selected, setSelected] = useState(BUCK);
-  const [draft, setDraft] = useState<Record<string, string>>(
-    initial.draft || {},
-  );
+  const [selected, setSelected] = useState(initial.topology || BUCK);
+  const [draft, setDraft] = useState(() => ({
+    topology: initial.topology || BUCK,
+    values: initial.draft || {},
+  }));
   const [jobId, setJobId] = useState(initial.jobId || "");
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -104,10 +106,15 @@ export default function App() {
     string
   > | null>(null);
   const workspacePage = useRef<HTMLElement>(null);
+  const inputTitle = useRef<HTMLHeadingElement>(null);
   const confirmationTitle = useRef<HTMLHeadingElement>(null);
+  const parameterAside = useRef<HTMLElement>(null);
+  const parameterDialog = useRef<HTMLDialogElement>(null);
+  const [parameterDialogHeight, setParameterDialogHeight] = useState<number | null>(null);
   const [recoverId, setRecoverId] = useState("");
   const submissionLock = useRef(false);
   const observedJobTopology = useRef("");
+  const taskScope = useRef(new AbortController());
   const [authState, setAuthState] = useState<"checking" | "anonymous" | "authenticated">(
     authToken() ? "checking" : "anonymous",
   );
@@ -158,11 +165,9 @@ export default function App() {
       setAuthState("anonymous");
       setSignedInAs("");
       setSignedInUser(null);
-      setJobId("");
-      setDraft({});
-      setJob(null);
-      setResult(null);
-      setArtifacts([]);
+      resetTaskView();
+      setDraft(emptyDraft);
+      setSelected(BUCK);
     };
     window.addEventListener("pe-claw-auth-expired", expired);
     if (authToken()) {
@@ -195,17 +200,31 @@ export default function App() {
   useEffect(() => {
     if (!confirmation) return;
     confirmationTitle.current?.focus({ preventScroll: true });
-    confirmationTitle.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    if (!parameterDialog.current?.open) {
+      confirmationTitle.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
   }, [confirmation]);
   useEffect(() => {
-    save({ jobId, draft });
+    if (parameterDialogHeight === null) return;
+    const dialog = parameterDialog.current;
+    if (!dialog) return;
+    const narrow = window.matchMedia("(max-width: 720px)");
+    const closeOnWideScreen = () => { if (!narrow.matches) dialog.close(); };
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>(".parameter-dismiss")?.focus({ preventScroll: true });
+    closeOnWideScreen();
+    narrow.addEventListener("change", closeOnWideScreen);
+    return () => narrow.removeEventListener("change", closeOnWideScreen);
+  }, [parameterDialogHeight]);
+  useEffect(() => {
+    save({ jobId, draft: draft.topology === selected ? draft.values : {}, topology: selected });
     const url = new URL(window.location.href);
     if (jobId) url.searchParams.set("job", jobId);
     else url.searchParams.delete("job");
     window.history.replaceState(null, "", url);
-  }, [jobId, draft]);
+  }, [jobId, draft, selected]);
   useEffect(() => {
-    if (!jobId) return;
+    if (!jobId || !catalog) return;
     setResult(null);
     setArtifacts([]);
     setOperatingAction(null);
@@ -213,17 +232,19 @@ export default function App() {
     setStageAction(null);
     setStageError("");
     const controller = new AbortController();
+    const scope = taskScope.current.signal;
+    const inactive = () => controller.signal.aborted || scope.aborted;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
         const next = await request<Job>(jobPath(jobId), {
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
+        if (inactive()) return;
         setJob(next);
         if (observedJobTopology.current !== next.topology) {
-          const restoredTopology = catalog?.topologies.find((entry) => entry.id === next.topology);
-          observedJobTopology.current = restoredTopology ? next.topology : "";
+          const restoredTopology = catalog.topologies.find((entry) => entry.id === next.topology);
+          observedJobTopology.current = next.topology;
           setSelected(next.topology);
           setCategory(restoredTopology?.category_id || "dc_dc");
           applyOperatingDefaults(restoredTopology);
@@ -238,17 +259,17 @@ export default function App() {
               signal: controller.signal,
             }),
           ]);
-          if (controller.signal.aborted) return;
+          if (inactive()) return;
           setResult(data);
           setArtifacts(files);
         } else if (next.status === "failed" && next.result_url) {
           const data = await request<Result>(`${jobPath(jobId)}/result`, { signal: controller.signal });
-          if (!controller.signal.aborted) setResult(data);
+          if (!inactive()) setResult(data);
         } else if (next.status === "queued" || next.status === "running") {
           timer = setTimeout(poll, 1800);
         }
       } catch (e) {
-        if (!controller.signal.aborted)
+        if (!inactive())
           setPollError(
             e instanceof ApiError && e.status === 404
               ? "任务或结果不存在，可能已清理。请恢复其他任务或新建设计。"
@@ -302,20 +323,20 @@ export default function App() {
   }, [authState, page, signedInUser?.role, adminRefresh]);
 
   const topology = catalog?.topologies.find((t) => t.id === selected);
-  const inputFields = [
-    ...(topology?.fields || []),
-    ...(topology?.options || []).map((field) => ({
-      ...field,
-      gui_label: field.label,
-      required: true,
-      exclusive_minimum: null,
-    })),
-  ];
+  const designFields = topology?.fields || [];
+  const optionFields = (topology?.options || []).map((field) => ({
+    ...field,
+    gui_label: field.label,
+    required: true,
+    exclusive_minimum: null,
+  }));
+  const inputFields = [...designFields, ...optionFields];
   const operatingFields = topology?.operating_point?.fields.map((field) => field.key) || ["vin_v", "load_ratio"];
+  const draftValues = draft.topology === selected ? draft.values : {};
   const values = Object.fromEntries(
     inputFields.map((f) => [
       f.key,
-      draft[f.key] ?? f.default,
+      draftValues[f.key] ?? f.default,
     ]),
   );
   const busy =
@@ -335,12 +356,42 @@ export default function App() {
       if (defaults.power_factor !== undefined) setOperatingPowerFactor(String(defaults.power_factor));
     }
   }
+  function resetTaskView() {
+    // Detach browser state while allowing any submitted backend work to finish.
+    taskScope.current.abort();
+    taskScope.current = new AbortController();
+    submissionLock.current = false;
+    observedJobTopology.current = "";
+    setJobId("");
+    setJob(null);
+    setResult(null);
+    setArtifacts([]);
+    setSubmitted(null);
+    setConfirmation(null);
+    setPollError("");
+    setError("");
+    setSubmitting(false);
+    setCancelBusy(false);
+    setOperatingAction(null);
+    setOperatingBusy(false);
+    setOperatingError("");
+    setStageAction(null);
+    setStageBusy(false);
+    setStageError("");
+    setParameterDialogHeight(null);
+  }
   function openTopology(t: Topology) {
+    const switching = t.id !== selected || (!!jobId && observedJobTopology.current !== t.id);
+    if (switching) {
+      resetTaskView();
+      setDraft(emptyDraft);
+    }
+    if (switching || !jobId) applyOperatingDefaults(t);
     setSelected(t.id);
+    setCategory(t.category_id);
     setPage("workspace");
     setConfirmation(null);
     setError("");
-    applyOperatingDefaults(t);
   }
   function review(event: FormEvent) {
     event.preventDefault();
@@ -389,10 +440,12 @@ export default function App() {
         : confirmation[field.key],
     ]));
     submissionLock.current = true;
+    const scope = taskScope.current.signal;
     setSubmitting(true);
     setError("");
     try {
       const next = await createDesignJob(selected, rawInput);
+      if (scope.aborted) return;
       setResult(null);
       setArtifacts([]);
       setPollError("");
@@ -407,13 +460,16 @@ export default function App() {
       const powerFactor = Number(confirmation.power_factor ?? confirmation.power_factor_target ?? 1);
       if (Number.isFinite(powerFactor)) setOperatingPowerFactor(String(powerFactor));
       setConfirmation(null);
+      parameterDialog.current?.close();
       setJobId(next.job_id);
       setRetry(v => v + 1); // An idempotent submission can return the current job ID.
     } catch (e) {
-      setError(errorText(e));
+      if (!scope.aborted) setError(errorText(e));
     } finally {
-      submissionLock.current = false;
-      setSubmitting(false);
+      if (!scope.aborted) {
+        submissionLock.current = false;
+        setSubmitting(false);
+      }
     }
   }
   const selectCategory = (id: string) => {
@@ -421,10 +477,8 @@ export default function App() {
     setPage("topologies");
   };
   const openHistoryJob = (item: Job) => {
-    setJob(null);
-    setResult(null);
-    setArtifacts([]);
-    setPollError("");
+    resetTaskView();
+    if (item.topology !== selected) setDraft(emptyDraft);
     setJobId(item.job_id);
     setSelected(item.topology);
     observedJobTopology.current = item.topology;
@@ -437,33 +491,39 @@ export default function App() {
   async function resumeJob(restart = false) {
     if (submitting || submissionLock.current) return;
     submissionLock.current = true;
+    const scope = taskScope.current.signal;
     setSubmitting(true);
     setError("");
     try {
       const next = await request<Job>(`${jobPath(jobId)}/retry?restart=${restart}`, { method: "POST" });
+      if (scope.aborted) return;
       setJob(next);
       setResult(null);
       setArtifacts([]);
       setRetry(v => v + 1);
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { if (!scope.aborted) setError(errorText(e)); }
     finally {
-      submissionLock.current = false;
-      setSubmitting(false);
+      if (!scope.aborted) {
+        submissionLock.current = false;
+        setSubmitting(false);
+      }
     }
   }
   async function cancelJob() {
     if (!jobId || !job || !["queued", "running"].includes(job.status) || cancelBusy) return;
+    const scope = taskScope.current.signal;
     setCancelBusy(true);
     setError("");
     try {
       const next = await request<Job>(`${jobPath(jobId)}/cancel`, { method: "POST" });
+      if (scope.aborted) return;
       setJob(next);
       setResult(null);
       setArtifacts([]);
     } catch (e) {
-      setError(errorText(e));
+      if (!scope.aborted) setError(errorText(e));
     } finally {
-      setCancelBusy(false);
+      if (!scope.aborted) setCancelBusy(false);
     }
   }
   async function refreshOperatingPoint(event: FormEvent) {
@@ -500,6 +560,7 @@ export default function App() {
       setOperatingError("功率因数必须位于 -1 到 1 之间。");
       return;
     }
+    const scope = taskScope.current.signal;
     setOperatingBusy(true);
     try {
       const base = `${jobPath(jobId)}/actions`;
@@ -517,10 +578,13 @@ export default function App() {
           },
         }),
       });
+      if (scope.aborted) return;
       setOperatingAction(action);
       while (action.status === "queued" || action.status === "running") {
         await new Promise((resolve) => window.setTimeout(resolve, 800));
+        if (scope.aborted) return;
         action = await request<DesignAction>(`${base}/${encodeURIComponent(action.action_id)}`);
+        if (scope.aborted) return;
         setOperatingAction(action);
       }
       if (action.status !== "succeeded") {
@@ -529,6 +593,7 @@ export default function App() {
       const refreshed = await request<ActionResult>(
         `${base}/${encodeURIComponent(action.action_id)}/result`,
       );
+      if (scope.aborted) return;
       setResult({
         job_id: jobId,
         topology: result?.topology || selected,
@@ -541,13 +606,14 @@ export default function App() {
         ...current.filter((item) => !refreshed.artifacts.some((next) => next.id === item.id)),
       ]);
     } catch (e) {
-      setOperatingError(errorText(e));
+      if (!scope.aborted) setOperatingError(errorText(e));
     } finally {
-      setOperatingBusy(false);
+      if (!scope.aborted) setOperatingBusy(false);
     }
   }
   async function runStageAction(actionName: "capacitor" | "magnetics" | "efficiency_sweep") {
     if (!jobId || job?.status !== "succeeded" || stageBusy) return;
+    const scope = taskScope.current.signal;
     setStageBusy(true);
     setStageError("");
     try {
@@ -558,10 +624,13 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ job_id: jobId, action: actionName }),
       });
+      if (scope.aborted) return;
       setStageAction(action);
       while (action.status === "queued" || action.status === "running") {
         await new Promise((resolve) => window.setTimeout(resolve, 800));
+        if (scope.aborted) return;
         action = await request<DesignAction>(`${base}/${encodeURIComponent(action.action_id)}`);
+        if (scope.aborted) return;
         setStageAction(action);
       }
       if (action.status !== "succeeded") {
@@ -570,6 +639,7 @@ export default function App() {
       const refreshed = await request<ActionResult>(
         `${base}/${encodeURIComponent(action.action_id)}/result`,
       );
+      if (scope.aborted) return;
       setResult({
         job_id: jobId,
         topology: result?.topology || selected,
@@ -582,9 +652,9 @@ export default function App() {
         ...current.filter((item) => !refreshed.artifacts.some((next) => next.id === item.id)),
       ]);
     } catch (e) {
-      setStageError(errorText(e));
+      if (!scope.aborted) setStageError(errorText(e));
     } finally {
-      setStageBusy(false);
+      if (!scope.aborted) setStageBusy(false);
     }
   }
   async function signIn(event: FormEvent) {
@@ -607,7 +677,7 @@ export default function App() {
       setPage("categories");
       setCategory("");
       setJobId("");
-      setDraft({});
+      setDraft(emptyDraft);
       setRetry((value) => value + 1);
     } catch (e) {
       setAuthError(errorText(e));
@@ -640,7 +710,7 @@ export default function App() {
       setPage("categories");
       setCategory("");
       setJobId("");
-      setDraft({});
+      setDraft(emptyDraft);
     } catch (e) {
       setAuthError(errorText(e));
     } finally {
@@ -719,11 +789,9 @@ export default function App() {
     setAuthState("anonymous");
     setSignedInAs("");
     setSignedInUser(null);
-    setJobId("");
-    setDraft({});
-    setJob(null);
-    setResult(null);
-    setArtifacts([]);
+    resetTaskView();
+    setDraft(emptyDraft);
+    setSelected(BUCK);
   }
   const stageEntries: [string, StageState][] = job?.stage_details
     ? Object.entries(job.stage_details)
@@ -791,6 +859,110 @@ export default function App() {
       </main>
     </>;
   }
+  function renderField(f: (typeof inputFields)[number]) {
+    const update = (value: string) => {
+      setDraft((previous) => ({
+        topology: selected,
+        values: { ...(previous.topology === selected ? previous.values : {}), [f.key]: value },
+      }));
+      setError("");
+    };
+    return <label className="field" key={f.key} htmlFor={f.key}>
+      <span>{tr(f.label)}</span>
+      <div className={`input-unit${f.unit ? " has-unit" : ""}`}>
+        {f.input_type === "select" ? <select
+          id={f.key}
+          required={f.required !== false}
+          value={values[f.key]}
+          onChange={(event) => update(event.target.value)}
+        >{(f.choices || []).map((choice) => <option key={choice} value={choice}>{tr(choice)}</option>)}</select> : <input
+          id={f.key}
+          type={f.input_type === "text" ? "text" : "number"}
+          step={f.input_type === "text" ? undefined : "any"}
+          required={f.required !== false}
+          value={values[f.key]}
+          onChange={(event) => update(event.target.value)}
+        />}
+        {f.unit && <span>{f.unit}</span>}
+      </div>
+    </label>;
+  }
+  function renderParameters(inDialog = false) {
+    const close = inDialog && <button className="parameter-dismiss" type="button"
+      onClick={() => parameterDialog.current?.close()}>{tr("关闭")}</button>;
+    return confirmation ? (
+      <section className="panel parameter-panel confirmation-panel" aria-labelledby="confirmation-title">
+        <div className="panel-head">
+          <h2 id="confirmation-title" ref={confirmationTitle} tabIndex={-1}>{tr("确认完整设计")}</h2>
+          {close || <span className="tag context-tag">{tr("准备提交")}</span>}
+        </div>
+        <div className="parameter-body confirmation-body">
+          <p>{tr("请确认拓扑、输入单位与运行点。提交后将启动一个完整顺序任务。")}</p>
+          <dl className="confirmation-values">
+            <div><dt>{tr("拓扑")}</dt><dd>{tr(topology?.name)}</dd></div>
+            {inputFields.map((field) => (
+              <div key={field.key}>
+                <dt>{tr(field.label)}</dt>
+                <dd>{field.input_type === "select" ? tr(confirmation[field.key]) : confirmation[field.key]} {field.unit}</dd>
+              </div>
+            ))}
+            {Number.isFinite(defaultOperatingVoltage(confirmation)) && <div>
+              <dt>{tr("默认运行点输入")}</dt><dd>{defaultOperatingVoltage(confirmation)} V</dd>
+            </div>}
+            <div><dt>{tr("默认运行点负载")}</dt><dd>1 p.u.</dd></div>
+          </dl>
+          <ol className="sequence" aria-label={tr("完整设计阶段")}>
+            {["Validate", "Topology", "Devices", "Capacitor", "Magnetics",
+              "Operating point", "Loss", "Thermal", "Efficiency", "Report", "Finalize",
+            ].map((stage) => <li key={stage}>{tr(stage)}</li>)}
+          </ol>
+          <p className="form-note">{tr("同一次点击只创建或复用一个任务。离开页面不会取消已提交的任务。")}</p>
+        </div>
+        <div className="parameter-footer">
+          {error && <div role="alert" className="error">{messageText(error)}</div>}
+          <div className="confirmation-actions">
+            <button type="button" disabled={submitting} onClick={() => {
+              setConfirmation(null);
+              setError("");
+              window.requestAnimationFrame(() => inputTitle.current?.focus({ preventScroll: true }));
+            }}>{tr("返回修改")}</button>
+            <button className="primary" type="button" disabled={submitting} onClick={() => void runConfirmed()}>
+              {submitting ? tr("正在提交…") : tr("确认并运行完整设计")}
+            </button>
+          </div>
+        </div>
+      </section>
+    ) : (
+      <form className="panel parameter-panel input-panel" onSubmit={review}>
+        <div className="panel-head">
+          <h2 ref={inputTitle} tabIndex={-1}>{tr("设计参数")}</h2>
+          <div className="parameter-controls">
+            <button type="button" disabled={busy} onClick={() => {
+              setDraft(emptyDraft);
+              setError("");
+            }}>{tr("重置")}</button>
+            {close}
+          </div>
+        </div>
+        <div className="parameter-body">
+          {designFields.length > 0 && <fieldset className="parameter-fields" disabled={busy}>
+            {optionFields.length > 0 && <legend>{tr("基础参数")}</legend>}
+            <div className="parameter-grid">{designFields.map(renderField)}</div>
+          </fieldset>}
+          {optionFields.length > 0 && <fieldset className="parameter-fields parameter-options" disabled={busy}>
+            <legend>{tr("设计选项")}</legend>
+            <div className="parameter-grid">{optionFields.map(renderField)}</div>
+          </fieldset>}
+        </div>
+        <div className="parameter-footer">
+          {error && <div role="alert" className="error">{messageText(error)}</div>}
+          <button className="primary run" disabled={busy || !topology} type="submit">
+            {submitting ? tr("正在提交…") : busy ? tr("设计运行中…") : tr("检查并确认设计")}
+          </button>
+        </div>
+      </form>
+    );
+  }
   return (
     <>
       <header className="masthead">
@@ -817,15 +989,23 @@ export default function App() {
           {page === "workspace" && tr(topology?.name || "Buck")}
         </span>
         <button aria-current={page === "history" ? "page" : undefined} onClick={() => setPage("history")}>{tr("我的任务")}</button>
-        {jobId && (
+        {jobId && page !== "workspace" && (
           <button
             className="return-task"
             onClick={() => {
               setPage("workspace");
-              setCategory("dc_dc");
-              setSelected(BUCK);
+              setCategory(topology?.category_id || "dc_dc");
             }}
           >{tr("当前任务")}</button>
+        )}
+        {page === "workspace" && topology && (
+          <button className="edit-parameters" type="button" aria-haspopup="dialog"
+            onClick={() => setParameterDialogHeight(parameterAside.current?.offsetHeight ?? 0)}>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6"/>
+            </svg>
+            {tr("编辑参数")}
+          </button>
         )}
       </nav>
       <main key={page} ref={workspacePage} tabIndex={-1} className={`app-main page-${page}`}>
@@ -868,11 +1048,8 @@ export default function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (recoverId.trim()) {
-                  setJob(null);
-                  setResult(null);
-                  setArtifacts([]);
-                  setPollError("");
-                  observedJobTopology.current = "";
+                  resetTaskView();
+                  if (recoverId.trim() !== jobId) setDraft(emptyDraft);
                   setJobId(recoverId.trim());
                   setRetry((v) => v + 1);
                   setPage("workspace");
@@ -1026,115 +1203,16 @@ export default function App() {
               <span className="workspace-category">{category.toUpperCase().replace("_", " → ")}</span>
             </div>
             <div className="workspace">
-              <aside>
-                {confirmation ? (
-                  <section className="panel confirmation-panel" aria-labelledby="confirmation-title">
-                    <div className="panel-head">
-                      <div>
-                      <h2 id="confirmation-title" ref={confirmationTitle} tabIndex={-1}>{tr("确认完整设计")}</h2>
-                      </div>
-                      <span className="tag context-tag">{tr("准备提交")}</span>
-                    </div>
-                    <div className="confirmation-body">
-                      <p>{tr("请确认拓扑、输入单位与运行点。提交后将启动一个完整顺序任务。")}</p>
-                      <dl className="confirmation-values">
-                        <div><dt>{tr("拓扑")}</dt><dd>{tr(topology?.name)}</dd></div>
-                        {inputFields.map((field) => (
-                          <div key={field.key}>
-                            <dt>{tr(field.label)}</dt>
-                            <dd>{field.input_type === "select" ? tr(confirmation[field.key]) : confirmation[field.key]} {field.unit}</dd>
-                          </div>
-                        ))}
-                        {Number.isFinite(defaultOperatingVoltage(confirmation)) && <div>
-                          <dt>{tr("默认运行点输入")}</dt><dd>{defaultOperatingVoltage(confirmation)} V</dd>
-                        </div>}
-                        <div><dt>{tr("默认运行点负载")}</dt><dd>1 p.u.</dd></div>
-                      </dl>
-                      <ol className="sequence" aria-label={tr("完整设计阶段")}>
-                        {[
-                          "Validate", "Topology", "Devices", "Capacitor", "Magnetics",
-                          "Operating point", "Loss", "Thermal", "Efficiency", "Report", "Finalize",
-                        ].map((stage) => <li key={stage}>{tr(stage)}</li>)}
-                      </ol>
-                      {error && <div role="alert" className="error">{messageText(error)}</div>}
-                      <div className="confirmation-actions">
-                        <button type="button" disabled={submitting} onClick={() => { setConfirmation(null); setError(""); }}>{tr("返回修改")}</button>
-                        <button className="primary" type="button" disabled={submitting} onClick={() => void runConfirmed()}>
-                          {submitting ? tr("正在提交…") : tr("确认并运行完整设计")}
-                        </button>
-                      </div>
-                      <p className="form-note">{tr("同一次点击只创建或复用一个任务；浏览器仅保存任务编号和表单草稿。")}</p>
-                    </div>
-                  </section>
-                ) : (
-                <form className="panel input-panel" onSubmit={review}>
-                  <div className="panel-head">
-                    <div>
-                      <h2>{tr("设计参数")}</h2>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setDraft({});
-                        setConfirmation(null);
-                        setError("");
-                      }}
-                    >{tr("重置")}</button>
-                  </div>
-                  <fieldset disabled={busy}>
-                    {inputFields.map((f) => (
-                      <label className="field" key={f.key} htmlFor={f.key}>
-                        <span>{tr(f.label)}</span>
-                        <div className="input-unit">
-                          {f.input_type === "select" ? <select
-                            id={f.key}
-                            required={f.required !== false}
-                            value={values[f.key]}
-                            onChange={(e) => {
-                              setDraft((v) => ({
-                                ...v,
-                                [f.key]: e.target.value,
-                              }));
-                              setError("");
-                            }}
-                          >{(f.choices || []).map((choice) => <option key={choice} value={choice}>{tr(choice)}</option>)}</select> : <input
-                            id={f.key}
-                            type={f.input_type === "text" ? "text" : "number"}
-                            step={f.input_type === "text" ? undefined : "any"}
-                            required={f.required !== false}
-                            value={values[f.key]}
-                            onChange={(e) => {
-                              setDraft((v) => ({ ...v, [f.key]: e.target.value }));
-                              setError("");
-                            }}
-                          />}
-                          <span>{f.unit}</span>
-                        </div>
-                      </label>
-                    ))}
-                  </fieldset>
-                  {error && (
-                    <div role="alert" className="error">
-                      {messageText(error)}
-                    </div>
-                  )}
-                  <button
-                    className="primary run"
-                    disabled={busy || !topology}
-                    type="submit"
-                  >
-                    {submitting
-                      ? tr("正在提交…")
-                      : busy
-                        ? tr("设计运行中…")
-                        : tr("检查并确认设计")}
-                  </button>
-                  <p className="form-note">{tr("参数提交后由本地后端计算。离开页面不会取消已提交的任务。")}</p>
-                </form>
-                )}
-                <section className="panel help"><h3>{tr("完整设计流程")}</h3><p>{tr("确认输入后将自动依次执行电容、磁件、运行点波形、损耗、热分析和效率扫描。")}</p></section>
+              <aside className="parameter-column" ref={parameterAside}
+                style={parameterDialogHeight === null ? undefined : { minHeight: parameterDialogHeight }}>
+                {parameterDialogHeight === null && renderParameters()}
               </aside>
+              {parameterDialogHeight !== null && (
+                <dialog ref={parameterDialog} className="parameter-dialog"
+                  aria-label={tr("设计参数")} onClose={() => setParameterDialogHeight(null)}>
+                  {renderParameters(true)}
+                </dialog>
+              )}
               <div className="output-column">
                 {jobId && (
                   <section

@@ -283,7 +283,102 @@ html[data-theme="dark"] .workspace .panel:not(.warnings),
   background: transparent;
 }
 .workspace .panel-head h2 { color: var(--workspace-text); }
-#confirmation-title { scroll-margin-top: 82px; }
+.workspace { --parameter-top: 82px; }
+.workspace > .parameter-column {
+  position: sticky;
+  top: var(--parameter-top);
+}
+.parameter-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--parameter-top) - 58px);
+}
+@media (min-width: 721px) {
+  .page-workspace { padding-bottom: 0; }
+  .page-workspace .output-column { padding-bottom: 60px; }
+}
+.parameter-panel > .panel-head {
+  flex: 0 0 auto;
+  padding: 12px 15px;
+}
+.parameter-panel .panel-head h2 { scroll-margin-top: var(--parameter-top); }
+.parameter-panel .panel-head button { min-height: 32px; padding-inline: 9px; }
+.parameter-controls { display: flex; gap: 6px; }
+.parameter-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 12px 15px;
+}
+.input-panel .parameter-fields { padding: 0; }
+.parameter-fields + .parameter-fields { margin-top: 14px; }
+.parameter-fields legend {
+  width: 100%;
+  padding: 0 0 7px;
+  color: var(--workspace-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.parameter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 9px 10px;
+  align-items: end;
+}
+.parameter-options .parameter-grid { grid-template-columns: minmax(0, 1fr); }
+.parameter-grid .field { min-width: 0; margin: 0; }
+.parameter-grid .field > span { margin-bottom: 4px; overflow-wrap: anywhere; }
+.parameter-grid .input-unit input,
+.parameter-grid .input-unit select { min-width: 0; padding-inline: 8px; }
+.parameter-grid .input-unit.has-unit {
+  align-items: center;
+  gap: 5px;
+  padding-right: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--workspace-hover);
+}
+.parameter-grid .input-unit.has-unit > span {
+  position: static;
+  flex: none;
+  color: var(--workspace-muted);
+}
+.parameter-grid .input-unit.has-unit > :is(input, select) {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.parameter-grid .input-unit.has-unit:focus-within {
+  border-color: var(--secondary);
+  outline: 2px solid var(--secondary);
+  outline-offset: 1px;
+}
+.parameter-footer {
+  flex: 0 0 auto;
+  padding: 10px 15px;
+  border-top: 1px solid var(--workspace-border);
+}
+.parameter-footer .run { width: 100%; margin: 0; }
+.parameter-footer .error { margin: 0 0 8px; }
+.parameter-panel .confirmation-body .form-note { padding-bottom: 0; }
+.navigation .edit-parameters { display: none; }
+.parameter-dialog {
+  inset: auto 0 0;
+  width: min(calc(100% - 20px), 520px);
+  max-width: none;
+  max-height: none;
+  margin: 0 auto max(10px, env(safe-area-inset-bottom));
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: var(--workspace-text);
+}
+.parameter-dialog::backdrop { background: rgb(5 16 38 / 65%); }
+.parameter-dialog > .parameter-panel { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
+html:has(.parameter-dialog[open]) { overflow: hidden; }
 .workspace .tabs, html[data-theme="dark"] .workspace .tabs {
   border-color: var(--workspace-border);
   background: var(--workspace-hover);
@@ -324,6 +419,19 @@ html[data-theme="dark"] .workspace .panel:not(.warnings),
   .masthead { row-gap: 10px; }
   .navigation button { padding-inline: 8px; }
   .navigation .breadcrumb { display: none; }
+  .navigation .edit-parameters {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-inline-start: auto;
+    border-color: var(--secondary-border);
+    color: var(--workspace-accent);
+    background: var(--workspace-tint);
+  }
+  .workspace > .parameter-column { position: static; }
+  .parameter-column .parameter-panel { max-height: none; }
+  .parameter-column .parameter-body { overflow: visible; }
+  .parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .design-hero { min-height: 394px; align-items: start; border-radius: 17px; }
   .circuit-art { inset: 47% -2% -3% -2%; }
   .circuit-board { max-width: 480px; }

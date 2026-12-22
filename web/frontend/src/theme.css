@@ -192,7 +192,6 @@ h2 { font-weight: 650; letter-spacing: -.025em; }
 .workspace-title { margin-bottom: 27px; }
 .workspace-title h1 { font-size: clamp(1.5rem, 2vw, 2rem); }
 .workspace { grid-template-columns: 330px minmax(0, 1fr); gap: 24px; }
-.workspace aside { position: sticky; top: 82px; }
 .panel-head { border-color: var(--line); background: var(--workspace-hover); }
 .panel-head button, html[data-theme="dark"] .panel-head button {
   color: var(--secondary); background: var(--secondary-tint);
@@ -333,7 +332,6 @@ html[data-theme="dark"] dl > div { border-color: var(--line); }
   .page-title { margin-bottom: 25px; }
   .category-card { min-height: 218px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  .workspace aside { position: static; }
   .tabs { padding-inline: 8px; }
   .hardware-volume, .hardware-assembly { padding: 14px; }
   .hardware-assembly > svg { min-width: 500px; }

@@ -162,7 +162,12 @@ test("site palette distinguishes primary actions, cyan details and state colors 
 
     const voltage = page.getByRole("spinbutton", { name: "最小输入电压 Vin V", exact: true });
     await voltage.focus();
-    await expect(voltage).toHaveCSS("border-top-color", secondary);
+    await expect(voltage).toBeFocused();
+    const voltageControl = page.locator(".parameter-grid .input-unit").filter({ has: voltage });
+    await expect(voltageControl).toHaveCSS("border-top-color", secondary);
+    await expect(voltageControl).toHaveCSS("outline-color", secondary);
+    await expect(voltageControl).toHaveCSS("outline-style", "solid");
+    await expect(voltageControl).toHaveCSS("outline-width", "2px");
     await expect(page.getByRole("button", { name: "重置", exact: true })).toHaveCSS("color", secondary);
     const submit = page.getByRole("button", { name: "检查并确认设计", exact: true });
     await expect(submit).toHaveCSS("background-color", primary);
@@ -307,6 +312,12 @@ test("renders and submits a non-Buck topology with numeric, text and choice fiel
   });
   await expect(page.getByRole("spinbutton", { name: "功率因数", exact: true })).toHaveValue("1");
   await expect(page.getByRole("spinbutton", { name: "运行点 Vin", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "分类", exact: true }).click();
+  await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-DC", exact: true }) }).click();
+  await page.getByRole("button", { name: "当前任务", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "单相全桥逆变器", exact: true })).toBeVisible();
+  await expect(page.locator(".workspace-category")).toHaveText("DC → AC");
+  await expect(page.getByText("已加载", { exact: true })).toBeVisible();
 });
 
 test("unified task shows blocked reason without plotting stale efficiency", async ({ page }) => {
@@ -910,6 +921,168 @@ test("lists, filters and opens only the signed-in user's history", async ({ page
   await expect(page.getByRole("status")).toHaveText("已完成");
 });
 
+test("switching topology clears the workspace and ignores late results from the previous task", async ({ page }) => {
+  await setup(page);
+  const inverterId = "single_phase_full_bridge_inverter";
+  const buck = catalog.topologies.find(entry => entry.id === result.topology)!;
+  const inverterFields = buck.fields!.map(field => field.key === "pout" ? { ...field, default: "720" } : field);
+  await page.route("**/api/v1/topologies", route => route.fulfill({
+    json: { ...catalog, topologies: catalog.topologies.map(entry => entry.id === inverterId
+      ? { ...entry, web_enabled: true, fields: inverterFields }
+      : entry) },
+  }));
+  const finished = job("succeeded");
+  const inverterJob = { ...finished, job_id: "inverter-job", topology: inverterId };
+  const inverterPath = `/api/v1/design-jobs/${inverterJob.job_id}`;
+  await page.route("**/api/v1/design-jobs", route => route.fulfill({ status: 202,
+    json: route.request().postDataJSON().request.topology === inverterId ? inverterJob : job(),
+  }));
+  await page.route(`**${inverterPath}`, route => route.fulfill({ json: inverterJob }));
+  await page.route(`**${inverterPath}/result`, route => route.fulfill({ json: { ...result, ...inverterJob } }));
+  await page.route(`**${inverterPath}/artifacts`, route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/design-jobs?*", route => route.fulfill({ json: [finished] }));
+  await page.route(`**${path}`, route => route.fulfill({ json: finished }));
+  let releaseResponse!: () => void;
+  const held = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route(`**${path}/actions/capacitor`, async route => {
+    await held;
+    await route.fulfill({ json: { action_id: "old-action", status: "failed", error: { message: "Late old task error" } } });
+  });
+  await openBuck(page);
+  await page.locator("#pout").fill("240");
+  await reviewAndConfirm(page);
+  await expect(page.getByText("已加载", { exact: true })).toBeVisible();
+  const actionRequest = page.waitForRequest(`**${path}/actions/capacitor`);
+  await page.getByRole("button", { name: "重新运行电容设计" }).click();
+  await actionRequest;
+
+  async function openInverter() {
+    await page.getByRole("button", { name: "分类", exact: true }).click();
+    await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "DC-AC", exact: true }) }).click();
+    await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "单相全桥逆变器", exact: true }) }).click();
+  }
+  try {
+    await openInverter();
+    await expect(page.getByText("等待设计", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "任务状态" })).toHaveCount(0);
+    await expect(page.locator(".stage-actions, .operating-point, .warnings")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "检查并确认设计" })).toBeEnabled();
+    await expect(page.locator("#pout")).toHaveValue("720");
+    await expect(page).not.toHaveURL(/\?job=/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pe-claw-web-v1") || "{}").jobId)).toBe("");
+    await reviewAndConfirm(page);
+    await expect(page.getByText("已加载", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\?job=inverter-job$/);
+    const response = page.waitForResponse(`**${path}/actions/capacitor`);
+    releaseResponse();
+    await (await response).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.getByText("Late old task error")).toHaveCount(0);
+    await expect(page.getByText("已加载", { exact: true })).toBeVisible();
+  } finally {
+    releaseResponse();
+  }
+  await page.getByRole("button", { name: "我的任务", exact: true }).click();
+  await page.getByRole("button", { name: "查看", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Buck 单向二极管整流", exact: true })).toBeVisible();
+  await expect(page.getByText("已加载", { exact: true })).toBeVisible();
+  await expect(page.getByText("Late old task error")).toHaveCount(0);
+  await openInverter();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "转换器分类", exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/\?job=/);
+});
+
+test("switching topology detaches from a running task without cancelling it", async ({ page }) => {
+  await setup(page);
+  const boostId = "boost_diode_rectified_unidirectional";
+  const buck = catalog.topologies.find(entry => entry.id === result.topology)!;
+  await page.route("**/api/v1/topologies", route => route.fulfill({
+    json: { ...catalog, topologies: catalog.topologies.map(entry => entry.id === boostId
+      ? { ...entry, web_enabled: true, fields: buck.fields }
+      : entry) },
+  }));
+  await page.route(`**${path}`, route => route.fulfill({ json: job("running") }));
+  await page.route("**/api/v1/design-jobs?*", route => route.fulfill({ json: [job("running")] }));
+  const cancellationRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith(`${path}/cancel`)) cancellationRequests.push(request.url());
+  });
+  await page.goto(`/?job=${id}`);
+  await expect(page.getByRole("status")).toHaveText("计算中");
+  await page.getByRole("button", { name: "拓扑列表", exact: true }).click();
+  await page.getByRole("button").filter({ has: page.getByRole("heading", { name: "Boost 单向二极管整流", exact: true }) }).click();
+  await expect(page.getByText("等待设计", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "检查并确认设计" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "取消任务" })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\?job=/);
+  await page.getByRole("button", { name: "我的任务", exact: true }).click();
+  await page.getByRole("button", { name: "查看", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("计算中");
+  expect(cancellationRequests).toEqual([]);
+});
+
+test("workspace parameters remain reachable while reading a long desktop report", async ({ page }, info) => {
+  await setup(page);
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.goto(`/?job=${id}`);
+  await page.locator(".operating-point").scrollIntoViewIfNeeded();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  expect(scrollY).toBeGreaterThan(450);
+  await expect(page.getByRole("heading", { name: "设计参数", exact: true })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "检查并确认设计" })).toBeInViewport({ ratio: 0.95 });
+  await page.locator("#pout").fill("245");
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(scrollY - 4);
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  const title = page.getByRole("heading", { name: "设计参数", exact: true });
+  expect((await title.boundingBox())!.y).toBeGreaterThan((await page.locator(".navigation").boundingBox())!.height);
+  await expect(page.getByRole("button", { name: "检查并确认设计" })).toBeInViewport({ ratio: 0.95 });
+  await page.screenshot({ path: info.outputPath("desktop-parameters-and-report.png") });
+  const body = page.locator(".parameter-body");
+  const atBottom = await page.evaluate(() => window.scrollY);
+  await body.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(atBottom);
+  await review(page);
+  await expect(page.getByRole("button", { name: "确认并运行完整设计" })).toBeInViewport({ ratio: 0.95 });
+  await page.getByRole("button", { name: "返回修改" }).click();
+  await expect(page.locator("#pout")).toHaveValue("245");
+});
+
+test("workspace parameters open from sticky mobile navigation without moving the report", async ({ page }, info) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`**${path}`, route => route.fulfill({ json: job("succeeded") }));
+  await page.goto(`/?job=${id}`);
+  await page.locator(".operating-point").scrollIntoViewIfNeeded();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  const edit = page.getByRole("button", { name: "编辑参数", exact: true });
+  await expect(edit).toBeInViewport();
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "设计参数" });
+  await expect(dialog).toBeVisible();
+  await dialog.locator("#pout").fill("245");
+  await dialog.getByRole("button", { name: "检查并确认设计" }).click();
+  await expect(dialog.getByRole("heading", { name: "确认完整设计" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "确认并运行完整设计" })).toBeInViewport();
+  await dialog.getByRole("button", { name: "返回修改" }).click();
+  await page.screenshot({ path: info.outputPath("mobile-parameter-dialog.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(450);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollY)).toBeLessThanOrEqual(4);
+  await edit.click();
+  await expect(dialog.locator("#pout")).toHaveValue("245");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 320, height: 620 });
+  await expect(dialog.getByRole("button", { name: "检查并确认设计" })).toBeInViewport({ ratio: 0.95 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: info.outputPath("mobile-parameter-dialog-320.png") });
+});
+
 test("idempotent submission reloads results when the server reuses the job ID", async ({ page }) => {
   await setup(page);
   await page.route("**/api/v1/design-jobs", route => route.fulfill({status:202,json:job("succeeded")}));
@@ -1276,7 +1449,8 @@ test("pending task survives reload without resubmitting", async ({ page }) => {
   ).toBeDisabled();
   expect(submissions).toBe(1);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pe-claw-web-v1") || "{}"));
-  expect(Object.keys(saved).sort()).toEqual(["draft", "jobId"]);
+  expect(Object.keys(saved).sort()).toEqual(["draft", "jobId", "topology"]);
+  expect(saved.topology).toBe(result.topology);
   expect(Object.values(saved.draft).every((value) => typeof value === "string")).toBe(true);
 });
 
