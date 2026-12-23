@@ -1782,3 +1782,15 @@ listed here.
 - Existing commit `95e0dee` on `Development-of-Web` updated `web/frontend/src/ResultCharts.tsx`, `plotViewport.ts`, `results.css`, `messages.ts`, the frontend README and `web/frontend/tests/workspace.spec.ts`. Plot surfaces meet the rounded card edges. Pareto and dense scatter plots support proportional zoom, pointer-centered wheel input, dragging and reset. Both axes recompute ticks from the visible range. Original data points, engineering units and report semantics are preserved.
 - Follow-up review reproduced the browser's black focus outline after dragging. Updated `web/frontend/src/results.css` and `web/frontend/tests/workspace.spec.ts` to suppress the pointer-only outline and retain keyboard focus styling.
 - Verified with `npm.cmd run build`, five focused Playwright tests and all 71 Chrome tests. Inspected the zoom and efficiency captures and confirmed the revised pointer styling in `web/frontend/test-results/plot-focus-review-verified/`. Follow-up changes left unstaged for manual commit. No new commit, push or deployment.
+
+## 2026-12-23 - Start isolated public beta validation
+
+- Started a temporary HTTPS beta for external testers with a detached source snapshot, separate SQLite database, password-protected loopback queue, artifact store, and API process. No existing service or database was reused.
+- Restricted the beta gateway to the built frontend, health and topology catalog, authentication, and owner-scoped design-job APIs. Kept administrator, release diagnostics, documentation, and source-file routes private.
+- Verified all 19 topology definitions load. Completed Buck design through all 11 workflow stages over HTTPS and checked all 11 artifact sizes and SHA-256 digests. Checked registration, login, result access, and HTTPS delivery. The isolated web security, release-contract, and Windows deployment suite passed 29 tests. Twelve dependency or serialization warnings were reported separately.
+- No application code was changed or committed for this beta. Nothing was pushed or deployed to production. This operational run uses a temporary tunnel and depends on this test host remaining online.
+
+## 2026-12-23 - Accept mixed-case usernames
+
+- Registration and login now accept uppercase and lowercase letters in username input. Account identifiers remain normalized case-insensitively for uniqueness and authentication, and responses continue to use the canonical lowercase form.
+- Updated authentication validation, Chinese and English guidance, and browser and API regression coverage.

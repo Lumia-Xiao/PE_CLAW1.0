@@ -44,7 +44,7 @@ class Principal:
 def normalize_username(value: str) -> str:
     username = value.strip().lower()
     if not USERNAME_PATTERN.fullmatch(username):
-        raise ValueError("Username must be 3-64 lowercase letters, digits, dot, dash or underscore")
+        raise ValueError("Username must be 3-64 letters, digits, dot, dash or underscore")
     return username
 
 

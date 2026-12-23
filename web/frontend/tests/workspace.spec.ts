@@ -1556,16 +1556,16 @@ for (const language of ["zh-CN", "en"]) {
     const english = language === "en";
     await page.getByRole("button", { name: english ? "Create an account" : "创建新账户", exact: true }).click();
     await expect(page.getByText(english
-      ? "Usernames start with a lowercase letter; passwords need at least 8 characters."
-      : "用户名使用小写字母开头；密码至少 8 个字符。", { exact: true })).toBeVisible();
+      ? "Usernames may use uppercase and lowercase letters; passwords must contain at least 8 characters."
+      : "用户名支持大小写字母；密码至少 8 个字符。", { exact: true })).toBeVisible();
     let requests = 0;
     await page.route("**/api/v1/auth/register", async route => {
       requests++;
-      expect(route.request().postDataJSON()).toEqual({ username: "new-student", password: "test1234" });
+      expect(route.request().postDataJSON()).toEqual({ username: "New-Student", password: "test1234" });
       await route.fulfill({ status: 201, json: { access_token: "registered-token", user: { user_id: "new-user", username: "new-student", role: "user" } } });
     });
     await page.route("**/api/v1/topologies", route => route.fulfill({ json: catalog }));
-    await page.getByLabel(english ? "Username" : "用户名", { exact: true }).fill("new-student");
+    await page.getByLabel(english ? "Username" : "用户名", { exact: true }).fill("New-Student");
     const password = page.getByLabel(english ? "Password" : "密码", { exact: true });
     const confirmation = page.getByLabel(english ? "Confirm password" : "确认密码", { exact: true });
     const submit = page.getByRole("button", { name: english ? "Register and sign in" : "注册并登录", exact: true });
@@ -1588,7 +1588,7 @@ for (const language of ["zh-CN", "en"]) {
 test("registers a user and changes the password with session revocation", async ({ page }) => {
   await page.route("**/api/v1/topologies", route => route.fulfill({ json: catalog }));
   await page.route("**/api/v1/auth/register", async route => {
-    expect(route.request().postDataJSON()).toEqual({ username: "new-student", password: "test1234" });
+    expect(route.request().postDataJSON()).toEqual({ username: "New-Student", password: "test1234" });
     await route.fulfill({ status: 201, json: { schema_version: "1.0", access_token: "registered-token", token_type: "bearer", expires_at: "2026-12-01T00:00:00Z", user: { user_id: "new-user", username: "new-student", role: "user" } } });
   });
   await page.route("**/api/v1/auth/change-password", async route => {
@@ -1598,7 +1598,7 @@ test("registers a user and changes the password with session revocation", async 
   });
   await page.goto("/");
   await page.getByRole("button", { name: "创建新账户", exact: true }).click();
-  await page.getByLabel("用户名").fill("new-student");
+  await page.getByLabel("用户名").fill("New-Student");
   await page.getByLabel("密码", { exact: true }).fill("test1234");
   await page.getByLabel("确认密码", { exact: true }).fill("test1234");
   await page.getByRole("button", { name: "注册并登录", exact: true }).click();

@@ -822,7 +822,7 @@ export default function App() {
             <form className="auth-form" aria-labelledby="auth-title" onSubmit={isRegistering ? registerAccount : signIn}>
               <div className="auth-intro">
                 <h1 id="auth-title">{tr(isRegistering ? "注册设计账户" : "登录设计工作区")}</h1>
-                <p>{tr(isRegistering ? "用户名使用小写字母开头；密码至少 8 个字符。" : "任务、结果和下载仅对其所有者可见。")}</p>
+                <p>{tr(isRegistering ? "用户名支持大小写字母；密码至少 8 个字符。" : "任务、结果和下载仅对其所有者可见。")}</p>
               </div>
               <label>
                 {tr("用户名")}

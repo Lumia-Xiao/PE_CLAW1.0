@@ -142,6 +142,25 @@ def test_registration_and_password_change_revoke_existing_sessions(secured):
     assert any(event.action == "auth.password.change" for event in events)
 
 
+def test_registration_and_login_accept_mixed_case_username(secured):
+    main, _, repository, _ = secured
+    registered = call(main.app, "POST", "/api/v1/auth/register", json={
+        "username": "MixedCase_User", "password": "test1234",
+    })
+    assert registered.status_code == 201
+    # Usernames are matched case-insensitively while stored and returned canonically.
+    assert registered.json()["user"]["username"] == "mixedcase_user"
+    logged_in = call(main.app, "POST", "/api/v1/auth/login", json={
+        "username": "MIXEDCASE_USER", "password": "test1234",
+    })
+    assert logged_in.status_code == 200
+    duplicate = call(main.app, "POST", "/api/v1/auth/register", json={
+        "username": "mixedcase_user", "password": "test1234",
+    })
+    assert duplicate.status_code == 409
+    assert repository.authenticate_credentials("mIxEdCaSe_uSeR", "test1234") is not None
+
+
 def test_user_cannot_read_another_users_job_result_or_artifact(secured):
     main, _, repository, artifact_root = secured
     alice_headers, alice = bearer(repository, "alice")
