@@ -980,6 +980,8 @@ test("dense magnetic candidates use fine markers and proportional interactive zo
   expect(panned.y).toBeGreaterThan(anchored.y + 5);
   const pannedSeparation = await separation();
   expect(pannedSeparation.x / originalSeparation.x).toBeCloseTo(pannedSeparation.y / originalSeparation.y);
+  await expect(svg).toBeFocused();
+  await expect(svg).toHaveCSS("outline-style", "none");
   await plot.screenshot({ path: info.outputPath("zoomed-magnetic-candidates.png"),
     style: ".navigation { visibility: hidden; }" });
   await zoomOut.click();
@@ -987,6 +989,8 @@ test("dense magnetic candidates use fine markers and proportional interactive zo
   expect(await axes()).toEqual(before);
   await svg.press("=");
   await expect(scale).toHaveText("2×");
+  await expect(svg).toHaveCSS("outline-style", "solid");
+  await expect(svg).toHaveCSS("outline-width", "2px");
   await svg.press("Escape");
   await expect(scale).toHaveText("1×");
 });
